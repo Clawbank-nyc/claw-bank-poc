@@ -1,0 +1,130 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* User-friendly terminal theme */
+:root {
+  --term-bg: #0d1117;
+  --term-surface: #161b22;
+  --term-pane: #21262d;
+  --term-border: #30363d;
+  --term-text: #e6edf3;
+  --term-muted: #8b949e;
+  --term-green: #3fb950;
+  --term-cyan: #58a6ff;
+  --term-amber: #d29922;
+  --term-red: #f85149;
+  --term-purple: #bc8cff;
+  --term-cursor: #3fb950;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--term-bg);
+  color: var(--term-text);
+  min-height: 100vh;
+  font-family: "JetBrains Mono", "Fira Code", "SF Mono", "Consolas", "Monaco", monospace;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+html,
+body {
+  width: 100%;
+}
+
+/* Subtle scan-line effect (optional, very light) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+@layer components {
+  .btn {
+    @apply px-4 py-2 rounded font-medium transition border border-term-border;
+    font-family: inherit;
+  }
+  .btn-primary {
+    @apply bg-term-green/20 text-term-green border-term-green/50 hover:bg-term-green/30 hover:border-term-green;
+  }
+  .btn-secondary {
+    @apply bg-term-surface text-term-text border-term-border hover:border-term-cyan hover:text-term-cyan;
+  }
+  .card {
+    @apply bg-term-surface rounded border border-term-border p-5;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  }
+  .input {
+    @apply w-full rounded border border-term-border bg-term-bg px-3 py-2 text-term-text placeholder-term-muted focus:border-term-cyan focus:outline-none focus:ring-1 focus:ring-term-cyan/50;
+    font-family: inherit;
+  }
+  .terminal-window {
+    background: var(--term-surface);
+    border: 1px solid var(--term-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .terminal-prompt {
+    color: var(--term-green);
+  }
+  .terminal-cursor::after {
+    content: "▌";
+    color: var(--term-cursor);
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+}
+
+#__next,
+main {
+  width: 100%;
+}
+
+/* Links look like terminal commands / paths */
+a {
+  color: var(--term-cyan);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  color: #79c0ff;
+}
+
+/* Headings keep hierarchy but feel terminal */
+h1, h2, h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+h1 { color: var(--term-text); }
+h2 { color: var(--term-muted); font-size: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* Code / pre blocks */
+pre, code {
+  font-family: inherit;
+  background: var(--term-bg);
+  border: 1px solid var(--term-border);
+  border-radius: 4px;
+}
+pre { padding: 1rem; overflow-x: auto; }
+code { padding: 0.2em 0.4em; font-size: 0.9em; }
+
+/* Selection */
+::selection {
+  background: var(--term-cyan);
+  color: var(--term-bg);
+}
