@@ -25,6 +25,7 @@ export type CollaborationDiscoveryMode = "strict" | "marketplace" | "both";
 
 /** Factors used to choose "best" collaborator from marketplace (priority order). */
 export type MarketplaceSelectionFactor = "price" | "rating" | "reviews" | "relevance" | "custom";
+export type ExternalAgentProvider = "mcp" | "webhook" | "github" | "email";
 
 export interface GoalConfig {
   role: string;
@@ -87,6 +88,17 @@ export interface CostControlConfig {
   stopWhenBudgetHit: boolean;
 }
 
+export interface ExternalAgentConfig {
+  id: string;
+  name: string;
+  provider: ExternalAgentProvider;
+  endpointUrl: string;
+  apiKeyEnvVar: string | null;
+  mcpToolName: string | null;
+  defaultHeaders: Record<string, string>;
+  enabled: boolean;
+}
+
 export interface CollaborationConfig {
   enabled: boolean;
   /** strict = only use childAgentIds; marketplace = discover from marketplace; both = prefer childAgentIds then discover */
@@ -98,6 +110,10 @@ export interface CollaborationConfig {
   marketplaceCriteriaOrder: MarketplaceSelectionFactor[];
   /** Optional description when "custom" is used in criteria (e.g. "prefer agents with code execution"). */
   marketplaceCustomDescription: string;
+  /** Whether external agents (not in this marketplace) are allowed at runtime. */
+  allowExternalAgents: boolean;
+  /** External connectors that can be used via call_agent with agentId = "external:<id>" */
+  externalAgents: ExternalAgentConfig[];
 }
 
 export interface DeploymentConfig {
@@ -348,6 +364,8 @@ const defaultCollaboration: CollaborationConfig = {
   allowDelegation: true,
   marketplaceCriteriaOrder: ["price", "relevance"],
   marketplaceCustomDescription: "",
+  allowExternalAgents: false,
+  externalAgents: [],
 };
 
 const defaultDeployment: DeploymentConfig = {
@@ -571,6 +589,17 @@ export const MARKETPLACE_SELECTION_FACTOR_OPTIONS: {
   { value: "reviews", label: "Reviews", description: "Prefer agents with more reviews (when available)" },
   { value: "relevance", label: "Relevance", description: "Match by name/description to the task" },
   { value: "custom", label: "Custom", description: "Use your custom description to tailor selection" },
+];
+
+export const EXTERNAL_AGENT_PROVIDER_OPTIONS: {
+  value: ExternalAgentProvider;
+  label: string;
+  description: string;
+}[] = [
+  { value: "mcp", label: "MCP server", description: "Call tools/call on an MCP-compatible endpoint" },
+  { value: "webhook", label: "Webhook", description: "POST JSON payload to an external endpoint" },
+  { value: "github", label: "GitHub agent/service", description: "Use an external GitHub automation agent endpoint" },
+  { value: "email", label: "Email agent/service", description: "Use an email automation/classification endpoint" },
 ];
 
 export const MODEL_TIER_OPTIONS: { value: ModelTier; label: string }[] = [

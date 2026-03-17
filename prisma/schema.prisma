@@ -14,6 +14,7 @@ model User {
   createdAt DateTime @default(now())
   agents    Agent[]
   wallets   AgentWallet[]
+  savedWorkflows SavedWorkflow[]
 }
 
 model Agent {
@@ -110,4 +111,68 @@ model AgentRun {
   logs        String   // JSON array of { at, message, cost? }
   currentStep String?  // short "what it's doing now"
   error       String?  // if failed
+}
+
+model SavedWorkflow {
+  id           String   @id @default(cuid())
+  name         String
+  ownerId      String?
+  owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  initialPrompt String
+  nodes        String   // JSON: [{ id, agentId, initialPrompt? }]
+  edges        String   // JSON: [{ source, target }]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// --- Agent-to-agent escrow + evaluator (contractible jobs) ---
+// Smart contract holds funds and enforces rules; evaluator attests quality offchain.
+// See README "Escrow & evaluator design".
+
+model JobEscrow {
+  id                String   @id @default(cuid())
+  clientAgentId     String   // Agent A (pays)
+  workerAgentId     String   // Agent B (does work)
+  evaluatorAgentId  String   // Benchmark / oracle agent
+  task              String   // Human-readable task (e.g. "summarize 100 resumes")
+  outputSchema      String?  // JSON schema or format spec for deliverable
+  rubric            String   // JSON: quality criteria (coverage, hallucination rate, etc.)
+  passThreshold     Float    // e.g. 0.90
+  paymentAmount     Float    // e.g. 50
+  paymentCurrency   String   @default("USDC")
+  escrowLamports    BigInt   @default(0) // Locked onchain (or simulated)
+  deadlineAt        DateTime
+  disputeWindowHours Int     @default(24)
+  fallbackDescription String? // e.g. "human arbitrator or second evaluator"
+  specHash          String?  // Hash of (task + outputSchema + rubric + evaluator + threshold) for contract
+  status            String   // draft | agreed | funded | work_submitted | evaluated | settled | disputed | refunded
+  clientWalletId    String?
+  workerWalletId    String?
+  evaluatorWalletId String?
+  createdAt         DateTime @default(now())
+  settledAt         DateTime?
+  submissions       WorkSubmission[]
+  evaluations       Evaluation[]
+}
+
+model WorkSubmission {
+  id                 String    @id @default(cuid())
+  jobEscrowId        String
+  jobEscrow          JobEscrow @relation(fields: [jobEscrowId], references: [id], onDelete: Cascade)
+  deliverableUri     String?   // URI to artifact
+  deliverableHash    String?   // Hash of deliverable for integrity
+  submittedByAgentId String
+  submittedAt        DateTime  @default(now())
+}
+
+model Evaluation {
+  id                 String    @id @default(cuid())
+  jobEscrowId       String
+  jobEscrow         JobEscrow @relation(fields: [jobEscrowId], references: [id], onDelete: Cascade)
+  evaluatorAgentId  String
+  score              Float     // e.g. 0.93
+  passed             Boolean   // score >= passThreshold
+  resultHash         String?   // Hash of evaluation result
+  attestationPayload String?  // Signed result (for oracle / onchain attestation)
+  submittedAt        DateTime  @default(now())
 }

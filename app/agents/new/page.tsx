@@ -14,6 +14,7 @@ import {
   MODEL_TIER_OPTIONS,
   COLLABORATION_DISCOVERY_MODE_OPTIONS,
   MARKETPLACE_SELECTION_FACTOR_OPTIONS,
+  EXTERNAL_AGENT_PROVIDER_OPTIONS,
   type MarketplaceSelectionFactor,
 } from "@/lib/agent-config";
 import { StepWalletsBudget } from "./step-wallets-budget";
@@ -975,6 +976,167 @@ export default function NewAgentPage() {
                     </div>
                   )}
 
+                  <div className="card space-y-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.collaboration.allowExternalAgents}
+                        onChange={(e) =>
+                          updateConfig({
+                            collaboration: {
+                              ...config.collaboration,
+                              allowExternalAgents: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      <span>Allow external agents (outside this marketplace)</span>
+                    </label>
+                    <p className="text-term-muted text-sm">
+                      Register external connectors. Use{" "}
+                      <code className="text-claw-accent">agentId: &quot;external:&lt;id&gt;&quot;</code> in a{" "}
+                      <code className="text-claw-accent">call_agent</code> workflow step.
+                    </p>
+                    {config.collaboration.allowExternalAgents && (
+                      <div className="space-y-3">
+                        {(config.collaboration.externalAgents ?? []).map((ext, idx) => (
+                          <div key={ext.id || idx} className="p-3 rounded-lg border border-term-border bg-term-bg/40 space-y-3">
+                            <div className="grid gap-3 md:grid-cols-2">
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">External ID</label>
+                                <input
+                                  className="input"
+                                  value={ext.id}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = { ...ext, id: e.target.value.trim() };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                  placeholder="github-pr-bot"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">Name</label>
+                                <input
+                                  className="input"
+                                  value={ext.name}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = { ...ext, name: e.target.value };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                  placeholder="GitHub PR Agent"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">Provider</label>
+                                <select
+                                  className="input"
+                                  value={ext.provider}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = {
+                                      ...ext,
+                                      provider: e.target.value as (typeof EXTERNAL_AGENT_PROVIDER_OPTIONS)[number]["value"],
+                                    };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                >
+                                  {EXTERNAL_AGENT_PROVIDER_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">Endpoint URL</label>
+                                <input
+                                  className="input"
+                                  value={ext.endpointUrl}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = { ...ext, endpointUrl: e.target.value };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                  placeholder="https://..."
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">API key env var (optional)</label>
+                                <input
+                                  className="input"
+                                  value={ext.apiKeyEnvVar ?? ""}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = { ...ext, apiKeyEnvVar: e.target.value || null };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                  placeholder="EXTERNAL_GITHUB_AGENT_KEY"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm text-term-muted mb-1">MCP tool name (optional)</label>
+                                <input
+                                  className="input"
+                                  value={ext.mcpToolName ?? ""}
+                                  onChange={(e) => {
+                                    const next = [...(config.collaboration.externalAgents ?? [])];
+                                    next[idx] = { ...ext, mcpToolName: e.target.value || null };
+                                    updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                  }}
+                                  placeholder="run"
+                                />
+                              </div>
+                            </div>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={ext.enabled}
+                                onChange={(e) => {
+                                  const next = [...(config.collaboration.externalAgents ?? [])];
+                                  next[idx] = { ...ext, enabled: e.target.checked };
+                                  updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                                }}
+                              />
+                              <span>Enabled</span>
+                            </label>
+                            <button
+                              type="button"
+                              className="btn btn-secondary text-sm py-1"
+                              onClick={() => {
+                                const next = (config.collaboration.externalAgents ?? []).filter((_, i) => i !== idx);
+                                updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                              }}
+                            >
+                              Remove connector
+                            </button>
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn btn-secondary text-sm"
+                          onClick={() => {
+                            const next = [...(config.collaboration.externalAgents ?? [])];
+                            next.push({
+                              id: `external-${next.length + 1}`,
+                              name: "External Agent",
+                              provider: "webhook",
+                              endpointUrl: "",
+                              apiKeyEnvVar: null,
+                              mcpToolName: "run",
+                              defaultHeaders: {},
+                              enabled: true,
+                            });
+                            updateConfig({ collaboration: { ...config.collaboration, externalAgents: next } });
+                          }}
+                        >
+                          + Add external connector
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -990,6 +1152,13 @@ export default function NewAgentPage() {
                     In the workflow, use <code className="text-claw-accent">agentId: &quot;marketplace&quot;</code> in a{" "}
                     <code className="text-claw-accent">call_agent</code> step to let the runtime pick the best collaborator from the marketplace using the criteria above.
                   </p>
+                  {config.collaboration.allowExternalAgents && (
+                    <p className="text-term-muted text-sm">
+                      To call external connectors, set{" "}
+                      <code className="text-claw-accent">agentId: &quot;external:&lt;connector-id&gt;&quot;</code> in a{" "}
+                      <code className="text-claw-accent">call_agent</code> step.
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -1079,7 +1248,7 @@ export default function NewAgentPage() {
                     <li>Max USD/day: <span className="text-term-text">${config.costControl.maxUsdPerDay}</span></li>
                     <li>Wallets: <span className="text-term-text">{config.wallet.maxWalletsAllowed}</span></li>
                     <li>Pricing: <span className="text-term-text">{config.pricing.isFree ? "Free" : `$${config.pricing.pricePerRequest}/req + context`}</span></li>
-                    <li>Collaboration: <span className="text-term-text">{config.collaboration.enabled ? `${config.collaboration.discoveryMode ?? "strict"}${(config.collaboration.discoveryMode === "marketplace" || config.collaboration.discoveryMode === "both") && (config.collaboration.marketplaceCriteriaOrder?.length) ? ` (${config.collaboration.marketplaceCriteriaOrder.join(" → ")})` : ""}` : "Off"}</span></li>
+                    <li>Collaboration: <span className="text-term-text">{config.collaboration.enabled ? `${config.collaboration.discoveryMode ?? "strict"}${(config.collaboration.discoveryMode === "marketplace" || config.collaboration.discoveryMode === "both") && (config.collaboration.marketplaceCriteriaOrder?.length) ? ` (${config.collaboration.marketplaceCriteriaOrder.join(" → ")})` : ""}${config.collaboration.allowExternalAgents ? ` + external (${config.collaboration.externalAgents?.filter((a) => a.enabled).length ?? 0})` : ""}` : "Off"}</span></li>
                     <li>Run mode: <span className="text-term-text">{config.deployment.runMode}</span></li>
                   </ul>
                 </div>

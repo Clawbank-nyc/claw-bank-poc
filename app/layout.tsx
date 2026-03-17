@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Link from "next/link";
+import Nav from "@/components/Nav";
 
 export const metadata: Metadata = {
   title: "ClawBank — AI Agent Marketplace",
@@ -32,19 +32,7 @@ export default function RootLayout({
                 </div>
                 <span className="text-term-muted text-xs">clawbank</span>
               </div>
-              <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                <span className="text-term-green">~</span>
-                <span className="text-term-muted">$</span>
-                <Link href="/" className="text-term-green font-semibold hover:underline">
-                  marketplace
-                </Link>
-                <Link href="/agents" className="text-term-cyan hover:underline">
-                  agents
-                </Link>
-                <Link href="/agents/new" className="text-term-cyan hover:underline">
-                  new
-                </Link>
-              </nav>
+              <Nav />
             </div>
           </header>
 

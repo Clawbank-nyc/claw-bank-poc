@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { computeUsageCost } from "./pricing";
 import { mergeConfig, type AgentConfig } from "./agent-config";
 import { resolveCollaboratorAgentId } from "./collaboration-resolver";
+import { invokeExternalAgent, resolveExternalAgent } from "./external-agent";
 
 export type WorkflowStep = {
   type: "llm" | "call_agent" | "output";
@@ -105,7 +106,7 @@ export async function executeAgent(
   version: number,
   input: { message: string; [k: string]: unknown },
   consumer: { id: string; type: "user" | "agent" }
-): Promise<{ response: string; inputTokens: number; outputTokens: number }> {
+): Promise<{ response: string; inputTokens: number; outputTokens: number; cost: number }> {
   const agent = await prisma.agent.findUnique({
     where: { id: agentId },
     include: { listing: true },
@@ -127,7 +128,14 @@ export async function executeAgent(
 
   const rawConfig = (versionRow as { config?: string | null }).config ?? null;
   const config = getConfig({ config: rawConfig });
-  const workflow = JSON.parse(versionRow.workflow) as Workflow;
+  let workflow: Workflow;
+  try {
+    const raw = (versionRow as { workflow?: string }).workflow;
+    workflow = typeof raw === "string" && raw.trim() ? (JSON.parse(raw) as Workflow) : { steps: [{ type: "llm", prompt: "{{input}}" }, { type: "output", field: "response" }] };
+  } catch {
+    workflow = { steps: [{ type: "llm", prompt: "{{input}}" }, { type: "output", field: "response" }] };
+  }
+  if (!workflow.steps?.length) workflow = { steps: [{ type: "llm", prompt: "{{input}}" }, { type: "output", field: "response" }] };
   let context = input.message;
   let output = "";
 
@@ -149,6 +157,16 @@ export async function executeAgent(
           { taskHint: context.slice(0, 500) }
         );
         targetAgentId = resolved ?? targetAgentId ?? "";
+      }
+      const externalTarget = resolveExternalAgent(config.collaboration, targetAgentId);
+      if (externalTarget) {
+        const externalRun = await invokeExternalAgent(externalTarget, {
+          message: context,
+          callerAgentId: agentId,
+        });
+        output = externalRun.response;
+        context = externalRun.response;
+        continue;
       }
       if (targetAgentId) {
         const sub = await executeAgent(
@@ -191,5 +209,6 @@ export async function executeAgent(
     response: output,
     inputTokens,
     outputTokens,
+    cost,
   };
 }

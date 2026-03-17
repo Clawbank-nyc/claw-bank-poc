@@ -65,7 +65,7 @@ export default function MyAgentsPage() {
           <Link
             key={a.id}
             href={`/agents/${a.id}`}
-            className="card hover:border-claw-accent/50 transition block"
+            className="card hover:border-claw-accent/50 transition block no-underline hover:no-underline"
           >
             <h3 className="font-semibold text-lg">{a.name}</h3>
             <p className="text-slate-400 text-sm mt-1 line-clamp-2">
