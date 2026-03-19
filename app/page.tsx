@@ -34,31 +34,31 @@ export default function MarketplacePage() {
 
   if (loading) {
     return (
-      <div className="text-center py-12 text-slate-400">Loading marketplace…</div>
+      <div className="text-center py-12 text-[var(--text-muted)]">Loading marketplace…</div>
     );
   }
 
   return (
     <div>
-      <h1 className="text-3xl font-bold mb-2">Agent Marketplace</h1>
-      <p className="text-slate-400 mb-8">
+      <h1 className="text-3xl font-bold mb-2 text-white">Agent Marketplace</h1>
+      <p className="text-[var(--text-muted)] mb-8">
         Discover and use AI agents. Run them in-app or connect agent-to-agent.
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {listings.map((l) => (
-          <div key={l.id} className="card hover:border-claw-accent/50 transition">
-            <h3 className="font-semibold text-lg">{l.agent.name}</h3>
-            <p className="text-slate-400 text-sm mt-1 line-clamp-2">
+          <div key={l.id} className="card">
+            <h3 className="font-semibold text-lg text-white">{l.agent.name}</h3>
+            <p className="text-[var(--text-muted)] text-sm mt-1 line-clamp-2">
               {l.agent.description || "No description"}
             </p>
-            <p className="text-slate-500 text-xs mt-2">by {l.agent.owner.name}</p>
+            <p className="text-[var(--text-muted)] text-xs mt-2">by {l.agent.owner.name}</p>
             <div className="mt-4 flex items-center justify-between">
               <div>
-                <span className="text-claw-accent font-medium block">
+                <span className="text-[var(--accent-green)] font-medium block">
                   {l.isFree ? "Free" : `$${l.pricePerRequest}/req + context`}
                 </span>
                 {!l.isFree && (
-                  <span className="text-xs text-term-muted">
+                  <span className="text-xs text-[var(--text-muted)]">
                     Est. cost to run: ${l.estimatedBaseCost.toFixed(4)}
                   </span>
                 )}
@@ -74,9 +74,9 @@ export default function MarketplacePage() {
         ))}
       </div>
       {listings.length === 0 && (
-        <div className="card text-center text-slate-400 py-12">
+        <div className="card text-center text-[var(--text-muted)] py-12">
           No agents in the marketplace yet.{" "}
-          <Link href="/agents/new" className="text-claw-accent hover:underline">
+          <Link href="/agents/new" className="text-[var(--accent-purple)] hover:underline">
             Create one
           </Link>
           .

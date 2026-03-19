@@ -147,7 +147,7 @@ const AGENT_SEEDS: AgentSeed[] = [
     description: "Answers questions from a knowledge base.",
     systemPrompt: "Answer only from the provided context. If the answer is not there, say so and suggest contacting support.",
     configOverrides: {
-      memory: { ...mergeConfig(null).memory, mode: "rag", ragMaxChunks: 10, retrievalTopK: 5 },
+      memory: { ...mergeConfig(null).memory, mode: "rag", ragMaxChunks: 10 },
       knowledge: { ...mergeConfig(null).knowledge, vectorStoreEnabled: true },
     },
   },

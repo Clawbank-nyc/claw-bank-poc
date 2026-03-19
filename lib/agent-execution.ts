@@ -105,7 +105,8 @@ export async function executeAgent(
   agentId: string,
   version: number,
   input: { message: string; [k: string]: unknown },
-  consumer: { id: string; type: "user" | "agent" }
+  consumer: { id: string; type: "user" | "agent" },
+  options?: { sessionId?: string }
 ): Promise<{ response: string; inputTokens: number; outputTokens: number; cost: number }> {
   const agent = await prisma.agent.findUnique({
     where: { id: agentId },
@@ -198,6 +199,7 @@ export async function executeAgent(
       consumerType: consumer.type,
       agentId,
       version: ver,
+      sessionId: options?.sessionId ?? null,
       inputTokens,
       outputTokens,
       requestCount: 1,

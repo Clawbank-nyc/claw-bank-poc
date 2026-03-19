@@ -25,26 +25,29 @@ model Agent {
   description String?
   systemPrompt String  // Kept for backward compat; prompts.config has full multi-prompt
   workflow    String   // JSON: steps, tools, agent-to-agent calls
-  config      String?  // JSON: full AgentConfig (wallets, budget, model, prompts, energy, memory, execution, security)
+  config      String?  // JSON: full AgentConfig (wallets, budget, model, prompts, execution, security)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  versions   AgentVersion[]
+  versions    AgentVersion[]
   listing     MarketplaceListing?
   wallets     AgentWallet[]
   usage       UsageLog[]  @relation("ConsumerAgent")
   runs        AgentRun[]
+  indefiniteSessions IndefiniteSession[]
 }
 
 model AgentVersion {
-  id          String   @id @default(cuid())
-  agentId     String
-  agent       Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  version     Int      // 1, 2, 3...
-  name        String
-  systemPrompt String
-  workflow    String
-  config      String?  // JSON: full AgentConfig for this version
-  createdAt   DateTime @default(now())
+  id            String   @id @default(cuid())
+  agentId       String
+  agent         Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  version       Int      // 1, 2, 3...
+  name          String
+  systemPrompt  String
+  workflow      String
+  config        String?  // JSON: full AgentConfig for this version
+  createdAt     DateTime @default(now())
+  publishedAt   DateTime? // Set when this version was published to marketplace
+  updateNotes   String?  // Required when publishing; stored on this version
   @@unique([agentId, version])
 }
 
@@ -78,11 +81,13 @@ model AgentWallet {
 
 model UsageLog {
   id            String   @id @default(cuid())
-  consumerId    String   // User or Agent id
+  consumerId    String   // User or Agent id (or "session-{sessionId}" for indefinite runs)
   consumerType  String   // "user" | "agent"
   agentId       String
   agent         Agent    @relation("ConsumerAgent", fields: [agentId], references: [id])
   version       Int
+  sessionId     String?  // When set, spend counts toward this IndefiniteSession
+  session       IndefiniteSession? @relation(fields: [sessionId], references: [id])
   inputTokens   Int      @default(0)
   outputTokens  Int      @default(0)
   requestCount  Int      @default(1)
@@ -111,6 +116,22 @@ model AgentRun {
   logs        String   // JSON array of { at, message, cost? }
   currentStep String?  // short "what it's doing now"
   error       String?  // if failed
+}
+
+// Durable session for "run indefinitely". One active (running/paused/starting) per agent.
+model IndefiniteSession {
+  id              String    @id @default(cuid())
+  agentId         String
+  agent           Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  status          String    // starting | running | paused | stopping | stopped | failed
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+  lastHeartbeatAt DateTime  @default(now())
+  iterationCount  Int       @default(0)
+  sessionSpend    Float     @default(0)  // Cached sum of UsageLog for this session
+  failureReason   String?   // e.g. heartbeat_timeout, terminal_error
+  workerMeta      String?   // JSON: executor metadata if needed
+  usageLogs        UsageLog[]
 }
 
 model SavedWorkflow {

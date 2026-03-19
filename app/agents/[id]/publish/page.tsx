@@ -38,7 +38,7 @@ export default function PublishPage() {
   const [pricingModel, setPricingModel] = useState<StructuredPricingModel>(
     DEFAULT_STRUCTURED_PRICING_MODEL
   );
-  const [activeVersion, setActiveVersion] = useState(1);
+  const [updateNotes, setUpdateNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
 
@@ -62,8 +62,6 @@ export default function PublishPage() {
       .then((data) => {
         if (!data.error) {
           setAgent(data);
-          const last = data.versions?.[0];
-          if (last) setActiveVersion(last.version);
           if (data.listing) {
             setIsFree(data.listing.isFree ?? true);
             setPricePerRequest(data.listing.pricePerRequest ?? 0);
@@ -130,13 +128,13 @@ export default function PublishPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agentId: agent.id,
+          updateNotes: updateNotes.trim() || "Initial publish",
           isFree,
           pricePerRequest: isFree ? 0 : pricePerRequest,
           pricePer1kInput: isFree ? 0 : pricePer1kInput,
           pricePer1kOutput: isFree ? 0 : pricePer1kOutput,
           estimatedBaseCost: suggestion?.estimatedInternalCostUsd ?? 0,
           pricingModel: isFree ? null : pricingModel,
-          activeVersion,
         }),
       });
       if (res.ok) router.push(`/agents/${id}`);
@@ -183,6 +181,18 @@ export default function PublishPage() {
             </div>
           </div>
         )}
+        <div>
+          <label className="block text-sm font-medium text-slate-300 mb-1">
+            Update notes <span className="text-term-red">*</span>
+          </label>
+          <textarea
+            className="input min-h-[80px]"
+            placeholder="Describe what's new in this version for marketplace users."
+            value={updateNotes}
+            onChange={(e) => setUpdateNotes(e.target.value)}
+            required
+          />
+        </div>
         <div>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -509,23 +519,10 @@ export default function PublishPage() {
             </div>
           </>
         )}
-        <div>
-          <label className="block text-sm font-medium text-slate-300 mb-1">
-            Live version
-          </label>
-          <select
-            className="input"
-            value={activeVersion}
-            onChange={(e) => setActiveVersion(Number(e.target.value))}
-          >
-            {agent.versions.map((v) => (
-              <option key={v.version} value={v.version}>
-                {v.name} (#{v.version})
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="btn btn-primary" disabled={publishing}>
+        <p className="text-term-muted text-sm">
+          Publishing creates a new immutable version from your current draft. Existing published versions stay unchanged.
+        </p>
+        <button type="submit" className="btn btn-primary" disabled={publishing || !updateNotes.trim()}>
           {publishing ? "Publishing…" : "Publish"}
         </button>
       </form>
