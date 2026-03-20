@@ -65,7 +65,7 @@ npm install
 
 ### 2. Environment
 
-Copy the example env and set the database URL (and optional app URL):
+Copy the example env and set the database URL:
 
 ```bash
 cp .env.example .env
@@ -74,8 +74,8 @@ cp .env.example .env
 Edit `.env`:
 
 - `DATABASE_URL` — PostgreSQL connection string (Supabase Postgres in production)
-- `NEXT_PUBLIC_APP_URL` — Base URL for the app (e.g. `http://localhost:3000`)
 - `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — hosted auth (Supabase Auth)
+- Public site origin for redirects is **not** configured via env — it comes from the **browser** and **request headers** (`Host`, `X-Forwarded-*`) on the server.
 - `AUTH_MAX_SESSION_SECONDS` — optional wall-clock session cap (default 7 days); see `docs/AUTH.md`
 - `CRON_SECRET` — **required in production** for `/api/cron/*`
 - Optional backend CORS lock-down: `CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`

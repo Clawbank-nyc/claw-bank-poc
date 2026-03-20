@@ -81,11 +81,10 @@ The deploy workflow uses **`google-github-actions/auth`** with **`credentials_js
    | Secret | Value |
    |--------|--------|
    | `GOOGLE_CREDENTIALS` | Paste the **entire** JSON key (single secret; must be valid JSON). |
-   | `NEXT_PUBLIC_APP_URL` | Public URL of the **frontend** Cloud Run service (set after first deploy, or use your custom domain) |
    | `NEXT_PUBLIC_SUPABASE_URL` | From Supabase dashboard |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From Supabase dashboard |
 
-After the first frontend deploy, copy the Cloud Run URL into `NEXT_PUBLIC_APP_URL` and re-run the workflow (or rebuild) so redirects and client-side URLs match production.
+No `NEXT_PUBLIC_APP_URL`: redirects use **request headers** on the server and **`window.location.origin`** in the browser.
 
 **Alternative (no JSON key):** Use [Workload Identity Federation with GitHub](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines#github) and change the workflow auth step to `workload_identity_provider` + `service_account` instead of `credentials_json`.
 
@@ -102,7 +101,7 @@ Set at least:
 - `DATABASE_ENV=production`
 - `PROD_DATABASE_URL` / `PROD_DIRECT_URL` (Supabase Postgres pooler + direct, same as local `.env` docs)  
   Or legacy: `DATABASE_URL` + `DIRECT_URL` if you align `lib/db.ts` / Prisma usage.
-- `NEXT_PUBLIC_*` are already baked into the client at **build**; server still needs any server-only vars you use (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
+- `NEXT_PUBLIC_SUPABASE_*` are baked into the client at **build**; server still needs any server-only vars you use (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
 
 ### Backend (`clawbank-backend`)
 
@@ -132,7 +131,7 @@ Infrastructure lives in **`deploy/terraform/`**. It provisions a **global extern
 | `LB_APP_HOSTNAME` | Secret | e.g. `app.example.com` — **HTTPS** + route to **frontend** Cloud Run. |
 | `LB_API_HOSTNAME` | Secret | Optional. e.g. `api.example.com` — second host → Nest. Leave unset for **frontend-only** LB. |
 
-After apply, read **`load_balancer_ip`** from `terraform output` and create DNS records. Point **`NEXT_PUBLIC_APP_URL`** / **`NEXT_PUBLIC_CONTROL_PLANE_API`** at the HTTPS URLs.
+After apply, read **`load_balancer_ip`** from `terraform output` and create DNS records. Point your app hostname at the LB; set **`NEXT_PUBLIC_CONTROL_PLANE_API`** (build-time) for the Nest base URL when using a separate API host.
 
 Details: **`deploy/terraform/README.md`**.
 
@@ -163,7 +162,7 @@ npm run db:push
 
 If Docker reports **address already in use**, another process (or a leftover container) owns that port — run `docker compose down`, check `docker ps`, or `lsof -nP -iTCP:25432 -sTCP:LISTEN` (macOS).
 
-**Auth redirects:** set `NEXT_PUBLIC_APP_URL` in `.env` to the URL users open in the browser (e.g. `http://localhost:3000`). Server routes no longer use `request.url`’s host (which is often `0.0.0.0:8080` inside Docker). Add the same origin + `/auth/callback` in Supabase → Authentication → URL configuration.
+**Auth redirects:** server-side redirects use **`Host` / `X-Forwarded-***` from the request (see `lib/auth/public-origin.ts`). Add every origin you use + `/auth/callback` in Supabase → Authentication → URL configuration.
 
 **Schema:** if Prisma errors say tables are missing, run `docker compose --profile setup run --rm db-push` (with Postgres up) or `npm run db:push` from the host against the published port.
 
@@ -175,7 +174,6 @@ From repo root:
 
 ```bash
 docker build -f deploy/docker/frontend/Dockerfile \
-  --build-arg NEXT_PUBLIC_APP_URL=http://localhost:3000 \
   --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
   --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
   -t clawbank-frontend:local .

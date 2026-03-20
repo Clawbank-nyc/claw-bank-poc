@@ -23,8 +23,7 @@ export async function middleware(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    const errUrl = request.nextUrl.clone();
-    errUrl.pathname = "/auth/error";
+    const errUrl = publicSiteUrl(request, "/auth/error");
     errUrl.searchParams.set("reason", "missing_auth_config");
     return NextResponse.redirect(errUrl);
   }
@@ -60,8 +59,7 @@ export async function middleware(request: NextRequest) {
 
     if (Number.isFinite(started)) {
       if (now - started > maxSec) {
-        const out = request.nextUrl.clone();
-        out.pathname = "/auth/sign-out";
+        const out = publicSiteUrl(request, "/auth/sign-out");
         out.searchParams.set("reason", "session_expired");
         return NextResponse.redirect(out);
       }
@@ -77,8 +75,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!user && !publicPath) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/auth/login";
+    const loginUrl = publicSiteUrl(request, "/auth/login");
     loginUrl.searchParams.set("next", safeNextPath(pathname));
     return NextResponse.redirect(loginUrl);
   }

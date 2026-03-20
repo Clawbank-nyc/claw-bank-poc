@@ -44,7 +44,6 @@ echo "Source file: ${ENV_FILE}"
 echo ""
 
 # --- Required by deploy-cloud-run.yml (Docker build args) ---
-sync_secret NEXT_PUBLIC_APP_URL
 sync_secret NEXT_PUBLIC_SUPABASE_URL
 sync_secret NEXT_PUBLIC_SUPABASE_ANON_KEY
 
@@ -70,10 +69,10 @@ echo ""
 echo "Next steps:"
 echo "  1) Set GCP deploy key (not stored in .env):"
 echo "       gh secret set GOOGLE_CREDENTIALS --repo ${REPO} < path/to/sa-key.json"
-echo "  2) For production builds, set NEXT_PUBLIC_APP_URL to your real HTTPS URL (Cloud Run or custom domain), not localhost:"
-echo "       gh secret set NEXT_PUBLIC_APP_URL --repo ${REPO} --body 'https://...'"
-echo "  3) Optional ALB hostnames:"
+echo "  2) Optional ALB hostnames:"
 echo "       gh secret set LB_APP_HOSTNAME --repo ${REPO} --body 'app.example.com'"
 echo "       gh secret set LB_API_HOSTNAME --repo ${REPO} --body 'api.example.com'"
+echo ""
+echo "  (App URL is not baked in — Cloud Run / LB send X-Forwarded-* and Host.)"
 echo ""
 echo "Done."

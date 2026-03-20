@@ -19,11 +19,9 @@ COPY . .
 # Next.js expects `public/` for static assets; repo may omit it — ensure it exists for `COPY` in runner.
 RUN mkdir -p public
 
-# Baked into client bundle at build time
-ARG NEXT_PUBLIC_APP_URL
+# Baked into client bundle at build time (no NEXT_PUBLIC_APP_URL — origin from request / browser)
 ARG NEXT_PUBLIC_SUPABASE_URL
 ARG NEXT_PUBLIC_SUPABASE_ANON_KEY
-ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL
 ENV NEXT_PUBLIC_SUPABASE_ANON_KEY=$NEXT_PUBLIC_SUPABASE_ANON_KEY
 

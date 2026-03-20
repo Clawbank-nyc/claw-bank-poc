@@ -4,7 +4,6 @@
 #   GOOGLE_CREDENTIALS — JSON key for deployer service account (entire file contents)
 #
 # Required for Next.js client env at build time:
-#   NEXT_PUBLIC_APP_URL
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #
@@ -89,7 +88,6 @@ jobs:
 
       - name: Build & push frontend image
         env:
-          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
@@ -98,7 +96,6 @@ jobs:
           IMG_LATEST="$REG/frontend:latest"
           docker build \
             -f deploy/docker/frontend/Dockerfile \
-            --build-arg NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
             --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
             -t "$IMG_SHA" -t "$IMG_LATEST" .

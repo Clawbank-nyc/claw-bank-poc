@@ -12,7 +12,7 @@ GITHUB_REPO=densub/claw-bank-poc ./scripts/gh-sync-secrets-from-env.sh
 
 This script:
 
-- Sets **secrets** from your `.env` for `NEXT_PUBLIC_*`, DB URLs, and optional `CRON_SECRET` / `OPENAI_API_KEY` / `CORS_ORIGINS` when present.
+- Sets **secrets** from your `.env` for `NEXT_PUBLIC_SUPABASE_*`, DB URLs, and optional `CRON_SECRET` / `OPENAI_API_KEY` / `CORS_ORIGINS` when present.
 - Sets **repository variables** `TF_STATE_BUCKET=tf_state_clawbank` and `TF_STATE_PREFIX=clawbank-alb`.
 - Does **not** set `GOOGLE_CREDENTIALS` (use a service-account JSON file).
 
@@ -27,7 +27,6 @@ gh secret set GOOGLE_CREDENTIALS --repo densub/claw-bank-poc < path/to/deployer-
 | Name | Type | Used by |
 |------|------|--------|
 | `GOOGLE_CREDENTIALS` | Secret | `auth@v2` — full SA JSON |
-| `NEXT_PUBLIC_APP_URL` | Secret | Frontend Docker build — **use production HTTPS URL** for releases |
 | `NEXT_PUBLIC_SUPABASE_URL` | Secret | Frontend Docker build |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Secret | Frontend Docker build |
 | `TF_STATE_BUCKET` | **Variable** (or secret) | Terraform GCS backend — e.g. `tf_state_clawbank` |
@@ -36,15 +35,7 @@ gh secret set GOOGLE_CREDENTIALS --repo densub/claw-bank-poc < path/to/deployer-
 | `LB_API_HOSTNAME` | Secret (optional) | Terraform — API hostname for ALB + cert |
 | `PROD_DATABASE_URL` / `DIRECT_URL` / … | Secret (optional) | Synced for convenience; **set Cloud Run env** separately for runtime DB |
 
-## Production `NEXT_PUBLIC_APP_URL`
-
-Local `.env` often has `http://localhost:3000`. For CI images that power Cloud Run, set:
-
-```bash
-gh secret set NEXT_PUBLIC_APP_URL --repo densub/claw-bank-poc --body 'https://YOUR-FRONTEND-URL'
-```
-
-Then re-run the deploy workflow so the client bundle matches your public URL.
+The app **does not** bake a public base URL into the client. Cloud Run and load balancers send `Host` and `X-Forwarded-*`; the server builds redirect URLs from those headers.
 
 ## Security
 
