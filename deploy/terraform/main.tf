@@ -2,8 +2,11 @@
 # Requires Cloud Run services to exist before apply (deploy containers first).
 
 locals {
+  # TLS: Google terminates HTTPS on the LB; Cloud Run sees HTTP from the serverless NEG.
   ssl_domains  = compact([var.app_hostname, var.api_hostname])
   enable_https = length(local.ssl_domains) > 0
+  # Optional second host → Nest; omit api_hostname to send all LB traffic to the frontend only.
+  attach_api_to_lb = var.api_hostname != ""
 }
 
 data "google_project" "project" {
@@ -26,6 +29,8 @@ resource "google_cloud_run_v2_service_iam_member" "lb_invoker_frontend" {
 }
 
 resource "google_cloud_run_v2_service_iam_member" "lb_invoker_backend" {
+  count = local.attach_api_to_lb ? 1 : 0
+
   project  = var.project_id
   location = var.region
   name     = var.backend_cloud_run_service
@@ -47,6 +52,8 @@ resource "google_compute_region_network_endpoint_group" "frontend" {
 }
 
 resource "google_compute_region_network_endpoint_group" "backend" {
+  count = local.attach_api_to_lb ? 1 : 0
+
   name                  = "${var.name_prefix}-be-neg"
   network_endpoint_type = "SERVERLESS"
   region                = var.region
@@ -79,6 +86,8 @@ resource "google_compute_backend_service" "frontend" {
 }
 
 resource "google_compute_backend_service" "backend" {
+  count = local.attach_api_to_lb ? 1 : 0
+
   name                  = "${var.name_prefix}-be-bs"
   project               = var.project_id
   protocol              = "HTTP"
@@ -86,7 +95,7 @@ resource "google_compute_backend_service" "backend" {
   timeout_sec           = 30
 
   backend {
-    group = google_compute_region_network_endpoint_group.backend.id
+    group = google_compute_region_network_endpoint_group.backend[0].id
   }
 
   log_config {
@@ -127,10 +136,10 @@ resource "google_compute_url_map" "main" {
   }
 
   dynamic "path_matcher" {
-    for_each = var.api_hostname != "" ? [1] : []
+    for_each = local.attach_api_to_lb ? [1] : []
     content {
       name            = "backend"
-      default_service = google_compute_backend_service.backend.id
+      default_service = google_compute_backend_service.backend[0].id
     }
   }
 }

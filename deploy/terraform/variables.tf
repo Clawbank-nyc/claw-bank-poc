@@ -24,16 +24,16 @@ variable "backend_cloud_run_service" {
   description = "Cloud Run service name for the NestJS API"
 }
 
-# Hostnames for host-based routing + Google-managed TLS (e.g. app.example.com / api.example.com).
-# Leave both empty for HTTP-only LB on :80 (good for smoke tests). Set both for split routing + HTTPS.
+# HTTPS: the load balancer terminates TLS (managed cert); traffic to Cloud Run is HTTP.
+# Set app_hostname for a public site; leave api_hostname empty to route 100% of LB traffic to the frontend.
 variable "app_hostname" {
   type        = string
   default     = ""
-  description = "FQDN for the frontend (must match DNS A/AAAA to the LB IP before cert becomes ACTIVE)"
+  description = "FQDN for the Next.js frontend (DNS A/AAAA → LB IP). Enables HTTPS on :443 + HTTP→HTTPS redirect when set."
 }
 
 variable "api_hostname" {
   type        = string
   default     = ""
-  description = "FQDN for the Nest API (global prefix /api on the Nest service)"
+  description = "Optional. FQDN for Nest on a second host. If empty, the LB only targets the frontend Cloud Run service."
 }

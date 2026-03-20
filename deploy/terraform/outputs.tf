@@ -1,5 +1,5 @@
 output "load_balancer_ip" {
-  description = "Reserve this IP in DNS (A/AAAA) for app/api hostnames when using HTTPS."
+  description = "Point app (and optional api) DNS A/AAAA here. HTTPS terminates on the LB; Cloud Run receives HTTP."
   value       = google_compute_global_address.lb.address
 }
 

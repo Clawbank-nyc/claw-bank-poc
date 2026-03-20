@@ -1,6 +1,14 @@
 # Global external Application Load Balancer (Terraform)
 
-Defines a **global external Application Load Balancer** (`EXTERNAL_MANAGED`) with **serverless NEGs** to the two Cloud Run services (`clawbank-frontend`, `clawbank-backend`).
+Defines a **global external Application Load Balancer** (`EXTERNAL_MANAGED`) in front of **Cloud Run**.
+
+## Traffic flow
+
+1. **Clients → HTTPS (:443)** — TLS terminates on the **load balancer** (Google-managed certificate).
+2. **LB → Cloud Run** — The serverless NEG talks to Cloud Run over **HTTP** on port 8080 (normal for this pattern).
+3. **Default route** — **All** requests go to the **frontend** (`clawbank-frontend`) unless you set a separate **`api_hostname`**, in which case that host is routed to the Nest service.
+
+Set **`app_hostname`** (e.g. `app.example.com`) and leave **`api_hostname`** empty for **frontend-only** HTTPS through the LB. The Nest API can still be used via its direct `*.run.app` URL and `NEXT_PUBLIC_CONTROL_PLANE_API`.
 
 ## Prerequisites
 
@@ -27,18 +35,18 @@ terraform init -backend=false
 
 ## Hostnames & TLS
 
-- Set **`app_hostname`** / **`api_hostname`** (e.g. `app.example.com`, `api.example.com`) for **host-based routing** and a **Google-managed certificate**.
-- Point **DNS A/AAAA** records for both names at the **`load_balancer_ip` output**. Certificates stay in `PROVISIONING` until DNS is correct.
-- **HTTP → HTTPS** redirect is enabled when TLS is used (port 80 redirects to 443).
+- Set **`app_hostname`** for your public site. DNS **A/AAAA** → **`load_balancer_ip`**. The managed cert stays in `PROVISIONING` until DNS is correct.
+- **HTTP → HTTPS**: port **80** redirects to **443** when TLS is enabled.
+- **`api_hostname`** (optional): second hostname for Nest. If **omitted**, no backend NEG is created; the LB only serves the **frontend** container.
 
-If both hostnames are **empty**, Terraform still creates the LB with **HTTP on :80** only (useful for smoke tests). The default URL map sends unmatched traffic to the **frontend** backend.
+If both hostnames are **empty**, Terraform creates an **HTTP-only** LB on **:80** (smoke tests). The URL map still defaults to the **frontend** backend service.
 
 ## NestJS vs Next `/api`
 
-The Nest service uses global prefix `api` (routes like `/api/...`). The Next app also serves `/api/*`. Use **`api_hostname`** for the Nest control plane and set **`NEXT_PUBLIC_CONTROL_PLANE_API`** to `https://<api_hostname>` so the browser talks to the API host, not the app host.
+The Nest service uses global prefix `api`. The Next app also serves `/api/*`. If you expose Nest on **`api_hostname`**, set **`NEXT_PUBLIC_CONTROL_PLANE_API`** to `https://<api_hostname>`. If Nest is only on **`*.run.app`**, point that env at the Cloud Run URL instead.
 
 ## CI/CD
 
-GitHub Actions runs `terraform apply` **only when** the repository secret **`TF_STATE_BUCKET`** is set (GCS bucket for state). Optional: **`TF_STATE_PREFIX`** (defaults to `clawbank-alb`). Optional: **`LB_APP_HOSTNAME`**, **`LB_API_HOSTNAME`**.
+GitHub Actions runs `terraform apply` when **`TF_STATE_BUCKET`** (variable or secret) is set. Optional: **`LB_APP_HOSTNAME`** (`TF_VAR_app_hostname`), **`LB_API_HOSTNAME`** (`TF_VAR_api_hostname`).
 
-See **`docs/DEPLOY_CLOUD_RUN.md`**.
+See **`docs/DEPLOY_CLOUD_RUN.md`** and **`docs/GITHUB_SECRETS.md`**.

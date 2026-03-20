@@ -114,12 +114,13 @@ Set at least:
 
 ## 5. Global external Application Load Balancer (Terraform IaC)
 
-Infrastructure lives in **`deploy/terraform/`**. It provisions a **global external Application Load Balancer** (`EXTERNAL_MANAGED`) with **serverless NEGs** to `clawbank-frontend` and `clawbank-backend` (Cloud Run must exist **before** the first `terraform apply`).
+Infrastructure lives in **`deploy/terraform/`**. It provisions a **global external Application Load Balancer** (`EXTERNAL_MANAGED`) that **terminates HTTPS** and forwards to **Cloud Run over HTTP** (serverless NEG). Cloud Run services must exist **before** the first `terraform apply`.
 
 | Concept | Notes |
 |--------|--------|
-| **TLS** | Google-managed certs when you set hostnames; DNS **A/AAAA** for `app` + `api` hostnames must point at the LB IP before certificates become **ACTIVE**. |
-| **Routing** | **Host-based**: `app_hostname` → Next.js, `api_hostname` → Nest (`/api/...`). If both hostnames are empty, Terraform still creates an **HTTP :80** LB (default backend = frontend). |
+| **HTTPS** | **TLS ends at the load balancer** (managed cert on :443; :80 redirects to HTTPS when TLS is enabled). The frontend container does not terminate TLS for LB traffic. |
+| **Routing** | **Default / primary**: all LB traffic goes to **`clawbank-frontend`**. Optionally set **`api_hostname`** to add a second host → Nest; if omitted, no Nest resources are attached to the LB (Nest can still use `*.run.app`). |
+| **DNS** | Point **`LB_APP_HOSTNAME`** at **`load_balancer_ip`** (A/AAAA). Cert stays `PROVISIONING` until DNS propagates. |
 | **State** | Use a **GCS bucket** for remote state (required for CI). Create a bucket once and grant the deployer SA **object read/write** on it. |
 
 **GitHub Actions (optional)** — see also **`docs/GITHUB_SECRETS.md`**
@@ -128,8 +129,8 @@ Infrastructure lives in **`deploy/terraform/`**. It provisions a **global extern
 |------|------|---------|
 | `TF_STATE_BUCKET` | **Variable** (or secret) | e.g. `tf_state_clawbank` — if set, runs **Terraform Init + Apply** after Cloud Run deploy. |
 | `TF_STATE_PREFIX` | Variable (optional) | Defaults to `clawbank-alb` in the sync script. |
-| `LB_APP_HOSTNAME` | Secret | e.g. `app.example.com` — **TLS + host rule** for the frontend. |
-| `LB_API_HOSTNAME` | Secret | e.g. `api.example.com` — **TLS + host rule** for Nest. |
+| `LB_APP_HOSTNAME` | Secret | e.g. `app.example.com` — **HTTPS** + route to **frontend** Cloud Run. |
+| `LB_API_HOSTNAME` | Secret | Optional. e.g. `api.example.com` — second host → Nest. Leave unset for **frontend-only** LB. |
 
 After apply, read **`load_balancer_ip`** from `terraform output` and create DNS records. Point **`NEXT_PUBLIC_APP_URL`** / **`NEXT_PUBLIC_CONTROL_PLANE_API`** at the HTTPS URLs.
 

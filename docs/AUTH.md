@@ -16,10 +16,10 @@ The app uses **strict authentication**: almost every route requires a valid Supa
 
 1. **Authentication → URL configuration**
    - **Site URL**: `http://localhost:3000` (prod: your real origin).
-   - **Redirect URLs** (add all you use):
+   - **Redirect URLs** (add **every origin** users may open — OAuth uses the **browser’s current origin**, not only `NEXT_PUBLIC_APP_URL`):
      - `http://localhost:3000/auth/callback`
-     - `http://localhost:3000/auth/callback/**` (if Supabase allows wildcards)
-     - Production: `https://yourdomain.com/auth/callback`
+     - `http://127.0.0.1:3000/auth/callback` (if you use this host)
+     - Production / preview: `https://yourdomain.com/auth/callback` (and wildcard patterns Supabase supports)
 
 2. **Authentication → Providers**
    - Enable **Email** (confirm email recommended for production).
