@@ -1,5 +1,7 @@
 # Clawbank — AI Agent Marketplace
 
+**Repository:** [github.com/densub/claw-bank-poc](https://github.com/densub/claw-bank-poc)
+
 A full-stack **AI Agent Marketplace** where users create, version, and publish AI agents. Others can use agents directly in the app (chat-style or agent-to-agent), or discover and run them from the marketplace. Agents can have Solana wallets and support structured pricing (per request, per context, time-of-day, volume).
 
 ## What it does
@@ -43,7 +45,8 @@ A production-grade **control plane** design is provided for an AI Agent Marketpl
 - **CI/CD**: GitHub Actions builds both images on push to `main` and deploys to project **`clawbank`** (default region **`us-east1`**)
 - **Global external ALB (optional)**: Terraform in **`deploy/terraform/`** — set `TF_STATE_BUCKET` (+ optional `LB_*` hostnames) to provision a managed HTTPS load balancer in CI. See **`deploy/terraform/README.md`**.
 
-Full setup (GCP auth, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**
+Full setup (GCP auth, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**  
+GitHub Actions secrets/variables + `gh` sync from `.env`: **[`docs/GITHUB_SECRETS.md`](docs/GITHUB_SECRETS.md)**
 
 ## Prerequisites
 
@@ -55,8 +58,8 @@ Full setup (GCP auth, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DE
 ### 1. Clone and install
 
 ```bash
-git clone <repo-url>
-cd clawbank-application
+git clone https://github.com/densub/claw-bank-poc.git
+cd claw-bank-poc
 npm install
 ```
 

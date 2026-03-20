@@ -2,6 +2,10 @@
   "name": "clawbank-application",
   "version": "0.1.0",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/densub/claw-bank-poc.git"
+  },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
@@ -13,7 +17,8 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "gh:sync-secrets": "bash scripts/gh-sync-secrets-from-env.sh"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

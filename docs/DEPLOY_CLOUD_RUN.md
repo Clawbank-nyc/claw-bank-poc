@@ -122,14 +122,14 @@ Infrastructure lives in **`deploy/terraform/`**. It provisions a **global extern
 | **Routing** | **Host-based**: `app_hostname` → Next.js, `api_hostname` → Nest (`/api/...`). If both hostnames are empty, Terraform still creates an **HTTP :80** LB (default backend = frontend). |
 | **State** | Use a **GCS bucket** for remote state (required for CI). Create a bucket once and grant the deployer SA **object read/write** on it. |
 
-**GitHub Actions secrets (optional)**
+**GitHub Actions (optional)** — see also **`docs/GITHUB_SECRETS.md`**
 
-| Secret | Purpose |
-|--------|---------|
-| `TF_STATE_BUCKET` | If set, runs **Terraform Init + Apply** after Cloud Run deploy. |
-| `TF_STATE_PREFIX` | Optional; defaults to `clawbank-alb`. |
-| `LB_APP_HOSTNAME` | e.g. `app.example.com` — **TLS + host rule** for the frontend. |
-| `LB_API_HOSTNAME` | e.g. `api.example.com` — **TLS + host rule** for Nest. |
+| Name | Type | Purpose |
+|------|------|---------|
+| `TF_STATE_BUCKET` | **Variable** (or secret) | e.g. `tf_state_clawbank` — if set, runs **Terraform Init + Apply** after Cloud Run deploy. |
+| `TF_STATE_PREFIX` | Variable (optional) | Defaults to `clawbank-alb` in the sync script. |
+| `LB_APP_HOSTNAME` | Secret | e.g. `app.example.com` — **TLS + host rule** for the frontend. |
+| `LB_API_HOSTNAME` | Secret | e.g. `api.example.com` — **TLS + host rule** for Nest. |
 
 After apply, read **`load_balancer_ip`** from `terraform output` and create DNS records. Point **`NEXT_PUBLIC_APP_URL`** / **`NEXT_PUBLIC_CONTROL_PLANE_API`** at the HTTPS URLs.
 

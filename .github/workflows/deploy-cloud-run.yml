@@ -8,7 +8,8 @@
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #
-# Optional ALB (Terraform): set TF_STATE_BUCKET (+ LB_* hostnames). See deploy/terraform/README.md
+# Optional ALB (Terraform): set repository variable TF_STATE_BUCKET (e.g. tf_state_clawbank) or secret;
+#   optional LB_APP_HOSTNAME / LB_API_HOSTNAME secrets. See docs/GITHUB_SECRETS.md
 #
 # One-time GCP: enable APIs + Artifact Registry — see docs/DEPLOY_CLOUD_RUN.md
 # If CI cannot enable APIs, enable them in Console (or grant deployer roles/serviceusage.serviceUsageAdmin).
@@ -41,6 +42,9 @@ jobs:
     env:
       # Never prompt in CI (avoids "enable API? y/N" hangs)
       CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
+      # vars preferred for non-secret bucket/prefix; secrets still supported as fallback
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET || secrets.TF_STATE_BUCKET }}
+      TF_STATE_PREFIX: ${{ vars.TF_STATE_PREFIX || secrets.TF_STATE_PREFIX }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -139,28 +143,27 @@ jobs:
 
       # Global external ALB (IaC): requires TF_STATE_BUCKET + deployer IAM (compute + state bucket).
       - name: Setup Terraform
-        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        if: ${{ env.TF_STATE_BUCKET != '' }}
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.0"
           terraform_wrapper: false
 
       - name: Terraform Init (GCS backend)
-        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        if: ${{ env.TF_STATE_BUCKET != '' }}
         working-directory: deploy/terraform
         env:
           CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
         run: |
           set -euo pipefail
-          BUCKET="${{ secrets.TF_STATE_BUCKET }}"
-          PREFIX="${{ secrets.TF_STATE_PREFIX }}"
-          PREFIX="${PREFIX:-clawbank-alb}"
+          BUCKET="${TF_STATE_BUCKET}"
+          PREFIX="${TF_STATE_PREFIX:-clawbank-alb}"
           terraform init -input=false \
             -backend-config="bucket=${BUCKET}" \
             -backend-config="prefix=${PREFIX}"
 
       - name: Terraform Apply (global external ALB)
-        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        if: ${{ env.TF_STATE_BUCKET != '' }}
         working-directory: deploy/terraform
         env:
           CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
