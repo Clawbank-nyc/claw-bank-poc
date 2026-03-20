@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { getClientAuthOrigin } from "@/lib/auth/client-auth-origin";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase/client";
 import { safeNextPath } from "@/lib/auth/safe-redirect";
 import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
@@ -34,7 +35,7 @@ export default function LoginForm() {
     setError("");
     try {
       const supabase = createSupabaseBrowserClient();
-      const origin = window.location.origin;
+      const origin = getClientAuthOrigin();
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
@@ -67,7 +68,7 @@ export default function LoginForm() {
         return;
       }
 
-      const origin = window.location.origin;
+      const origin = getClientAuthOrigin();
       const { error: signUpError } = await supabase.auth.signUp({
         email,
         password,

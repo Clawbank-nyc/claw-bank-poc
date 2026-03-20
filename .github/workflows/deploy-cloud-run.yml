@@ -1,0 +1,123 @@
+# Build container images on push to main and deploy to Google Cloud Run.
+#
+# Required GitHub secrets:
+#   GCP_WORKLOAD_IDENTITY_PROVIDER  — full provider resource name
+#   GCP_SERVICE_ACCOUNT_EMAIL      — deployer service account
+#
+# Required for Next.js client env at build time:
+#   NEXT_PUBLIC_APP_URL
+#   NEXT_PUBLIC_SUPABASE_URL
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY
+#
+# One-time GCP: Artifact Registry repo + IAM — see docs/DEPLOY_CLOUD_RUN.md
+
+name: Deploy Cloud Run
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloud-run-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT_ID: clawbank
+  # US East on GCP (change if you use us-east4 / us-east5)
+  REGION: us-east1
+  AR_REPOSITORY: clawbank-containers
+  FRONTEND_SERVICE: clawbank-frontend
+  BACKEND_SERVICE: clawbank-backend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Ensure Artifact Registry repository exists
+        run: |
+          set -e
+          if ! gcloud artifacts repositories describe "${{ env.AR_REPOSITORY }}" \
+            --location="${{ env.REGION }}" \
+            --project="${{ env.PROJECT_ID }}" >/dev/null 2>&1; then
+            gcloud artifacts repositories create "${{ env.AR_REPOSITORY }}" \
+              --repository-format=docker \
+              --location="${{ env.REGION }}" \
+              --project="${{ env.PROJECT_ID }}" \
+              --description="ClawBank container images"
+          fi
+
+      - name: Build & push frontend image
+        env:
+          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          REG="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.AR_REPOSITORY }}"
+          IMG_SHA="$REG/frontend:${{ github.sha }}"
+          IMG_LATEST="$REG/frontend:latest"
+          docker build \
+            -f deploy/docker/frontend/Dockerfile \
+            --build-arg NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+            -t "$IMG_SHA" -t "$IMG_LATEST" .
+          docker push "$IMG_SHA"
+          docker push "$IMG_LATEST"
+          echo "FRONTEND_IMAGE=$IMG_SHA" >> "$GITHUB_ENV"
+
+      - name: Build & push backend image
+        run: |
+          REG="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.AR_REPOSITORY }}"
+          IMG_SHA="$REG/backend:${{ github.sha }}"
+          IMG_LATEST="$REG/backend:latest"
+          docker build \
+            -f deploy/docker/backend/Dockerfile \
+            -t "$IMG_SHA" -t "$IMG_LATEST" \
+            backend
+          docker push "$IMG_SHA"
+          docker push "$IMG_LATEST"
+          echo "BACKEND_IMAGE=$IMG_SHA" >> "$GITHUB_ENV"
+
+      - name: Deploy frontend to Cloud Run
+        run: |
+          gcloud run deploy "${{ env.FRONTEND_SERVICE }}" \
+            --image="${FRONTEND_IMAGE}" \
+            --region="${{ env.REGION }}" \
+            --project="${{ env.PROJECT_ID }}" \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --quiet
+
+      - name: Deploy backend to Cloud Run
+        run: |
+          gcloud run deploy "${{ env.BACKEND_SERVICE }}" \
+            --image="${BACKEND_IMAGE}" \
+            --region="${{ env.REGION }}" \
+            --project="${{ env.PROJECT_ID }}" \
+            --platform=managed \
+            --allow-unauthenticated \
+            --port=8080 \
+            --quiet

@@ -1,0 +1,19 @@
+# Root context (Next.js frontend image)
+node_modules
+.next
+.git
+.github
+docs
+*.md
+!README.md
+.env
+.env.*
+!.env.example
+backend
+deploy
+coverage
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.idea
+.vscode

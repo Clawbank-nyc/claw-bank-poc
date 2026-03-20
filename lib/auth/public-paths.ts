@@ -10,11 +10,13 @@ export const AUTH_PUBLIC_EXACT = new Set([
   "/auth/sign-out",
 ]);
 
-/** Marketplace home + listing API: readable without signing in (GET/HEAD/OPTIONS only). */
+/**
+ * Marketplace listing API: readable without signing in (GET/HEAD/OPTIONS only).
+ * The app home `/` requires auth — guests are sent to `/auth/login` (landing = login flow).
+ */
 export function isMarketplacePublicRead(pathname: string, method: string): boolean {
   const m = method.toUpperCase();
   if (m !== "GET" && m !== "HEAD" && m !== "OPTIONS") return false;
-  if (pathname === "/") return true;
   if (pathname === "/api/marketplace") return true;
   return false;
 }

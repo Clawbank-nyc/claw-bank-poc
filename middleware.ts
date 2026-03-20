@@ -4,6 +4,7 @@ import {
   isAuthPublicPath,
   isMarketplacePublicRead,
 } from "@/lib/auth/public-paths";
+import { publicSiteUrl } from "@/lib/auth/public-origin";
 import { safeNextPath } from "@/lib/auth/safe-redirect";
 import {
   getMaxSessionSeconds,
@@ -84,7 +85,7 @@ export async function middleware(request: NextRequest) {
 
   if (user && pathname === "/auth/login") {
     const next = safeNextPath(request.nextUrl.searchParams.get("next"));
-    return NextResponse.redirect(new URL(next, request.url));
+    return NextResponse.redirect(publicSiteUrl(request, next));
   }
 
   return response;

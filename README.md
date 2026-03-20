@@ -35,6 +35,15 @@ A production-grade **control plane** design is provided for an AI Agent Marketpl
 - **NestJS backend**: `backend/` — REST API for agents, runs, triggers, secrets, billing. Run with `cd backend && npm install && npm run start:dev` (port 4000).
 - **DB schema (merge)**: `prisma/schema-marketplace.prisma` — Organization, MarketplaceAgent, AgentTrigger, Secret, BillingEvent, etc.
 
+### Production deploy (Google Cloud Run)
+
+- **Frontend** (Next.js): Docker image + Cloud Run service **`clawbank-frontend`**
+- **Backend** (NestJS in `backend/`): separate image + Cloud Run service **`clawbank-backend`**
+- **Supabase**: unchanged — auth + Postgres outside GCP
+- **CI/CD**: GitHub Actions builds both images on push to `main` and deploys to project **`clawbank`** (default region **`us-east1`**)
+
+Full setup (WIF, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**
+
 ## Prerequisites
 
 - **Node.js** 18+
@@ -82,7 +91,7 @@ Recommended provider: **Supabase Auth** (cloud-hosted), because it is easy to in
    - `npm run dev`
    - `cd backend && npm run start`
 
-**Strict auth:** nearly all routes (including `/`, `/agents`, `/workflow`, and `/api/*` except `/api/cron/*`) require a valid session. Details: [`docs/AUTH.md`](docs/AUTH.md).
+**Strict auth:** nearly all routes (including `/`, `/agents`, `/workflow`, and `/api/*` except `GET /api/marketplace` and `/api/cron/*`) require a valid session. Unauthenticated visitors are sent to **login** instead of the home marketplace UI. Details: [`docs/AUTH.md`](docs/AUTH.md).
 
 ### 3. Database
 

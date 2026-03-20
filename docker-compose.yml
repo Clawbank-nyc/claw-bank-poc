@@ -1,0 +1,88 @@
+# Run full local stack with one command:
+#   docker compose up --build
+#
+# Requires a `.env` (copy from `.env.example`) with real Supabase values for auth.
+# Postgres is published on host port 25432 by default (avoids 5432/5433 often taken by local DBs).
+# Override any time: COMPOSE_POSTGRES_PORT=5434 docker compose up
+#
+# If you see "bind: address already in use": something else owns that host port, or an old container
+# is still running — try `docker compose down` then `docker ps`, or `lsof -nP -iTCP:25432 -sTCP:LISTEN`.
+#
+# First time — apply schema (pick one):
+# A) From host (uses published Postgres port):
+#   DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:25432/clawbank?schema=public" \
+#   DIRECT_URL="postgresql://postgres:postgres@127.0.0.1:25432/clawbank?schema=public" \
+#   npm run db:push
+# B) One-shot inside Compose (postgres must be up; start stack or `docker compose up -d postgres`):
+#   docker compose --profile setup run --rm db-push
+#
+# Supabase dashboard → Authentication → URL: add http://localhost:3000 and
+# http://localhost:3000/auth/callback (same as NEXT_PUBLIC_APP_URL).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: clawbank
+    ports:
+      - "${COMPOSE_POSTGRES_PORT:-25432}:5432"
+    volumes:
+      - clawbank_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clawbank"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: backend
+      # Path is relative to `context` (backend/), not the compose file.
+      dockerfile: ../deploy/docker/backend/Dockerfile
+    ports:
+      - "4100:8080"
+    environment:
+      PORT: "8080"
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: deploy/docker/frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://placeholder.supabase.co}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-placeholder}
+    ports:
+      - "3000:8080"
+    environment:
+      DATABASE_ENV: local
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+      LOCAL_DIRECT_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+      AUTH_MAX_SESSION_SECONDS: ${AUTH_MAX_SESSION_SECONDS:-604800}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # prisma db push against the compose Postgres (no host port required)
+  db-push:
+    image: node:20-bookworm-slim
+    profiles: [setup]
+    working_dir: /work
+    volumes:
+      - .:/work
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+    command: >
+      sh -c "apt-get update -qq && apt-get install -y -qq openssl ca-certificates
+      && npm ci && npx prisma db push --accept-data-loss"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  clawbank_pgdata:

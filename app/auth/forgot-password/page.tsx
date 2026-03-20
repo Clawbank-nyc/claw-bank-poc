@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { getClientAuthOrigin } from "@/lib/auth/client-auth-origin";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase/client";
 import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
 
@@ -18,7 +19,7 @@ export default function ForgotPasswordPage() {
     setMessage("");
     try {
       const supabase = createSupabaseBrowserClient();
-      const origin = window.location.origin;
+      const origin = getClientAuthOrigin();
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(
         email,
         {

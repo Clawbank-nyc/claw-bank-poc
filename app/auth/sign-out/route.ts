@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { publicSiteUrl } from "@/lib/auth/public-origin";
 import { SESSION_STARTED_COOKIE } from "@/lib/auth/session-cookie";
 
 export async function GET(request: NextRequest) {
-  const login = new URL("/auth/login", request.url);
+  const login = publicSiteUrl(request, "/auth/login");
   const reason = request.nextUrl.searchParams.get("reason");
   if (reason) login.searchParams.set("reason", reason);
 

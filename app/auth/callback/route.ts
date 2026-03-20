@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { publicSiteUrl } from "@/lib/auth/public-origin";
 import { safeNextPath } from "@/lib/auth/safe-redirect";
 import {
   getMaxSessionSeconds,
@@ -15,11 +16,11 @@ export async function GET(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(new URL("/auth/error?reason=missing_auth", request.url));
+    return NextResponse.redirect(publicSiteUrl(request, "/auth/error?reason=missing_auth"));
   }
 
   if (code) {
-    const response = NextResponse.redirect(new URL(next, request.url));
+    const response = NextResponse.redirect(publicSiteUrl(request, next));
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
       cookies: {
         getAll: () => request.cookies.getAll(),
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      const login = new URL("/auth/login", request.url);
+      const login = publicSiteUrl(request, "/auth/login");
       login.searchParams.set("error", encodeURIComponent(error.message));
       return NextResponse.redirect(login);
     }
@@ -50,5 +51,5 @@ export async function GET(request: NextRequest) {
     return response;
   }
 
-  return NextResponse.redirect(new URL("/auth/login", request.url));
+  return NextResponse.redirect(publicSiteUrl(request, "/auth/login"));
 }

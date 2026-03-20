@@ -1,0 +1,189 @@
+# Deploy to Google Cloud Run (ClawBank)
+
+This repo ships **two** container images and **two** Cloud Run services:
+
+| Service | Cloud Run name | Image |
+|--------|----------------|--------|
+| Next.js app (UI + App Router API routes) | `clawbank-frontend` | `frontend` |
+| NestJS control-plane API (`backend/`) | `clawbank-backend` | `backend` |
+
+**GCP project**
+
+- **Project ID:** `clawbank`
+- **Project number:** `604425268562`
+- **Region (production):** `us-east1` (US East; adjust in the workflow if you prefer `us-east4` / `us-east5`)
+
+**Supabase** stays external: auth + Postgres URLs and keys are configured via env vars on Cloud Run (and GitHub Secrets for `NEXT_PUBLIC_*` at **image build** time).
+
+---
+
+## 1. Enable APIs
+
+```bash
+gcloud config set project clawbank
+
+gcloud services enable \
+  run.googleapis.com \
+  artifactregistry.googleapis.com \
+  iamcredentials.googleapis.com \
+  --project=clawbank
+```
+
+---
+
+## 2. Artifact Registry (Docker)
+
+The GitHub Action creates the repository `clawbank-containers` in `us-east1` if it does not exist. To create it manually:
+
+```bash
+gcloud artifacts repositories create clawbank-containers \
+  --repository-format=docker \
+  --location=us-east1 \
+  --project=clawbank \
+  --description="ClawBank container images"
+```
+
+Images:
+
+- `us-east1-docker.pkg.dev/clawbank/clawbank-containers/frontend:<tag>`
+- `us-east1-docker.pkg.dev/clawbank/clawbank-containers/backend:<tag>`
+
+---
+
+## 3. Service account for GitHub Actions (Workload Identity Federation)
+
+Prefer **WIF** over long-lived JSON keys.
+
+1. Create a pool + OIDC provider (issuer `https://token.actions.githubusercontent.com`).  
+   Follow: [Google — Configure Workload Identity Federation with GitHub](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines#github).
+
+2. Create a deployer service account, e.g. `github-actions-deployer@clawbank.iam.gserviceaccount.com`.
+
+3. Grant it (minimum for this flow):
+
+   - `roles/run.admin` — deploy Cloud Run services  
+   - `roles/iam.serviceAccountUser` — act as the Cloud Run runtime service account when deploying  
+   - `roles/artifactregistry.writer` — push images  
+   - `roles/serviceusage.serviceUsageConsumer` — often needed with enabled APIs  
+
+4. Bind **principalSet** so only your GitHub repo can impersonate the SA, e.g.:
+
+   ```text
+   principalSet://iam.googleapis.com/projects/604425268562/locations/global/workloadIdentityPools/POOL_ID/attribute.repository/OWNER/clawbank-application
+   ```
+
+5. In GitHub → **Settings → Secrets and variables → Actions**, add:
+
+   | Secret | Value |
+   |--------|--------|
+   | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full provider name, e.g. `projects/604425268562/locations/global/workloadIdentityPools/POOL_ID/providers/PROVIDER_ID` |
+   | `GCP_SERVICE_ACCOUNT_EMAIL` | `github-actions-deployer@clawbank.iam.gserviceaccount.com` |
+   | `NEXT_PUBLIC_APP_URL` | Public URL of the **frontend** Cloud Run service (set after first deploy, or use your custom domain) |
+   | `NEXT_PUBLIC_SUPABASE_URL` | From Supabase dashboard |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From Supabase dashboard |
+
+After the first frontend deploy, copy the Cloud Run URL into `NEXT_PUBLIC_APP_URL` and re-run the workflow (or rebuild) so redirects and client-side URLs match production.
+
+---
+
+## 4. Cloud Run environment variables (runtime)
+
+The workflow only updates the **image**. Configure **secrets and DB** on each service (console or `gcloud run services update`).
+
+### Frontend (`clawbank-frontend`)
+
+Set at least:
+
+- `DATABASE_ENV=production`
+- `PROD_DATABASE_URL` / `PROD_DIRECT_URL` (Supabase Postgres pooler + direct, same as local `.env` docs)  
+  Or legacy: `DATABASE_URL` + `DIRECT_URL` if you align `lib/db.ts` / Prisma usage.
+- `NEXT_PUBLIC_*` are already baked into the client at **build**; server still needs any server-only vars you use (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
+
+### Backend (`clawbank-backend`)
+
+- `PORT` is set by Cloud Run (8080).
+- Set `CORS_ORIGINS` to your **frontend** origin, e.g. `https://clawbank-frontend-xxxxx.run.app` (comma-separated if multiple).
+
+---
+
+## 5. Local Docker (optional)
+
+### One command: Postgres + frontend + backend
+
+From repo root (uses `docker-compose.yml`):
+
+```bash
+cp .env.example .env   # set real NEXT_PUBLIC_SUPABASE_* values
+docker compose up --build
+```
+
+- **Frontend:** http://localhost:3000  
+- **Nest backend:** http://localhost:4100 (e.g. `GET /api/agents`)  
+- **Postgres:** `localhost:25432` → container `5432` (default host port avoids common conflicts on `5432`/`5433`). Set `COMPOSE_POSTGRES_PORT` to use another host port.
+
+Apply the Prisma schema once (from your machine, while Compose is running):
+
+```bash
+DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:25432/clawbank?schema=public" \
+DIRECT_URL="postgresql://postgres:postgres@127.0.0.1:25432/clawbank?schema=public" \
+npm run db:push
+```
+
+If Docker reports **address already in use**, another process (or a leftover container) owns that port — run `docker compose down`, check `docker ps`, or `lsof -nP -iTCP:25432 -sTCP:LISTEN` (macOS).
+
+**Auth redirects:** set `NEXT_PUBLIC_APP_URL` in `.env` to the URL users open in the browser (e.g. `http://localhost:3000`). Server routes no longer use `request.url`’s host (which is often `0.0.0.0:8080` inside Docker). Add the same origin + `/auth/callback` in Supabase → Authentication → URL configuration.
+
+**Schema:** if Prisma errors say tables are missing, run `docker compose --profile setup run --rm db-push` (with Postgres up) or `npm run db:push` from the host against the published port.
+
+> A single `docker run` only starts **one** container. Use **`docker compose up`** to run multiple services together.
+
+### Build images only (no Compose)
+
+From repo root:
+
+```bash
+docker build -f deploy/docker/frontend/Dockerfile \
+  --build-arg NEXT_PUBLIC_APP_URL=http://localhost:3000 \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" \
+  -t clawbank-frontend:local .
+
+docker build -f deploy/docker/backend/Dockerfile -t clawbank-backend:local backend
+```
+
+**Frontend image notes**
+
+- The Dockerfile copies `prisma/` before `npm ci` so `postinstall` → `prisma generate` succeeds.
+- The **builder** stage sets placeholder `LOCAL_*_URL` values so `next build` can load route modules (`lib/db` validates at import time). **Runtime** on Cloud Run must use your real Supabase Postgres URLs.
+- `GET /api/marketplace` is `force-dynamic` so the build does not try to query the DB during static generation.
+
+**Smoke test (after build)**
+
+```bash
+docker run -d --name be -p 4100:8080 clawbank-backend:local
+docker run -d --name fe -p 3100:8080 \
+  -e DATABASE_ENV=local \
+  -e 'LOCAL_DATABASE_URL=postgresql://user:pass@host:5432/db?schema=public' \
+  -e 'LOCAL_DIRECT_URL=postgresql://user:pass@host:5432/db?schema=public' \
+  clawbank-frontend:local
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:4100/api/agents   # expect 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3100/               # expect 200
+docker rm -f fe be
+```
+
+---
+
+## 6. GitHub Actions
+
+Workflow: `.github/workflows/deploy-cloud-run.yml`
+
+- Triggers on **push to `main`** and **workflow_dispatch**.
+- Builds and pushes both images, then deploys `clawbank-frontend` and `clawbank-backend`.
+
+To change region or names, edit the `env:` block at the top of that file.
+
+---
+
+## 7. Supabase auth redirect URLs
+
+In the Supabase dashboard, add your production frontend URL (and `/auth/callback` if you use that path) to **Redirect URLs**.
