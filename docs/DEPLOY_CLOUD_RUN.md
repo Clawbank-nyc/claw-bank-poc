@@ -19,6 +19,12 @@ This repo ships **two** container images and **two** Cloud Run services:
 
 ## 1. Enable APIs
 
+**Do this once** (as a project Owner, or with a user that can enable APIs). If Artifact Registry is not enabled, CI fails with `SERVICE_DISABLED` / `PERMISSION_DENIED` when pushing images.
+
+Console: [enable Artifact Registry API](https://console.developers.google.com/apis/api/artifactregistry.googleapis.com/overview?project=clawbank) (same for Cloud Run if needed).
+
+Or CLI:
+
 ```bash
 gcloud config set project clawbank
 
@@ -28,6 +34,8 @@ gcloud services enable \
   iamcredentials.googleapis.com \
   --project=clawbank
 ```
+
+The deploy workflow also runs `gcloud services enable` for those APIs. That only succeeds if the **GitHub deployer service account** has **`roles/serviceusage.serviceUsageAdmin`** (or Owner/Editor) on the project. If you prefer minimal IAM, enable APIs manually (above) and **do not** grant Service Usage Admin; the workflow step may log a permission error—then rely on APIs already being on.
 
 ---
 
@@ -61,7 +69,8 @@ The deploy workflow uses **`google-github-actions/auth`** with **`credentials_js
    - `roles/run.admin` — deploy Cloud Run services  
    - `roles/iam.serviceAccountUser` — act as the Cloud Run runtime service account when deploying  
    - `roles/artifactregistry.writer` — push images  
-   - `roles/serviceusage.serviceUsageConsumer` — often needed with enabled APIs  
+   - `roles/serviceusage.serviceUsageConsumer` — use enabled APIs  
+   - *(Optional)* `roles/serviceusage.serviceUsageAdmin` — lets CI run `gcloud services enable` (see §1). Skip if you enable APIs manually once.
 
 3. **IAM → Service accounts →** your deployer SA → **Keys → Add key → JSON**. Download the file **once**, never commit it.
 

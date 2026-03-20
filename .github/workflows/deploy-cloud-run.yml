@@ -8,7 +8,8 @@
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #
-# One-time GCP: Artifact Registry repo + IAM — see docs/DEPLOY_CLOUD_RUN.md
+# One-time GCP: enable APIs + Artifact Registry — see docs/DEPLOY_CLOUD_RUN.md
+# If CI cannot enable APIs, enable them in Console (or grant deployer roles/serviceusage.serviceUsageAdmin).
 
 name: Deploy Cloud Run
 
@@ -35,6 +36,9 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      # Never prompt in CI (avoids "enable API? y/N" hangs)
+      CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,12 +53,22 @@ jobs:
         with:
           project_id: ${{ env.PROJECT_ID }}
 
+      - name: Enable required Google APIs
+        run: |
+          set -euo pipefail
+          gcloud services enable \
+            artifactregistry.googleapis.com \
+            run.googleapis.com \
+            iamcredentials.googleapis.com \
+            --project="${{ env.PROJECT_ID }}" \
+            --quiet
+
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
       - name: Ensure Artifact Registry repository exists
         run: |
-          set -e
+          set -euo pipefail
           if ! gcloud artifacts repositories describe "${{ env.AR_REPOSITORY }}" \
             --location="${{ env.REGION }}" \
             --project="${{ env.PROJECT_ID }}" >/dev/null 2>&1; then
@@ -62,7 +76,8 @@ jobs:
               --repository-format=docker \
               --location="${{ env.REGION }}" \
               --project="${{ env.PROJECT_ID }}" \
-              --description="ClawBank container images"
+              --description="ClawBank container images" \
+              --quiet
           fi
 
       - name: Build & push frontend image

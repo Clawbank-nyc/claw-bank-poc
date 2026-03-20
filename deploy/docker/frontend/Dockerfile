@@ -16,6 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
   && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Next.js expects `public/` for static assets; repo may omit it — ensure it exists for `COPY` in runner.
+RUN mkdir -p public
 
 # Baked into client bundle at build time
 ARG NEXT_PUBLIC_APP_URL
