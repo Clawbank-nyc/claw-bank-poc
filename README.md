@@ -42,7 +42,7 @@ A production-grade **control plane** design is provided for an AI Agent Marketpl
 - **Supabase**: unchanged — auth + Postgres outside GCP
 - **CI/CD**: GitHub Actions builds both images on push to `main` and deploys to project **`clawbank`** (default region **`us-east1`**)
 
-Full setup (WIF, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**
+Full setup (GCP auth, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**
 
 ## Prerequisites
 

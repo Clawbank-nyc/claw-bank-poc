@@ -50,39 +50,33 @@ Images:
 
 ---
 
-## 3. Service account for GitHub Actions (Workload Identity Federation)
+## 3. Service account for GitHub Actions (JSON key — default workflow)
 
-Prefer **WIF** over long-lived JSON keys.
+The deploy workflow uses **`google-github-actions/auth`** with **`credentials_json`** and the repo secret **`GOOGLE_CREDENTIALS`**.
 
-1. Create a pool + OIDC provider (issuer `https://token.actions.githubusercontent.com`).  
-   Follow: [Google — Configure Workload Identity Federation with GitHub](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines#github).
+1. Create a deployer service account, e.g. `github-actions-deployer@clawbank.iam.gserviceaccount.com`.
 
-2. Create a deployer service account, e.g. `github-actions-deployer@clawbank.iam.gserviceaccount.com`.
-
-3. Grant it (minimum for this flow):
+2. Grant it (minimum for this flow):
 
    - `roles/run.admin` — deploy Cloud Run services  
    - `roles/iam.serviceAccountUser` — act as the Cloud Run runtime service account when deploying  
    - `roles/artifactregistry.writer` — push images  
    - `roles/serviceusage.serviceUsageConsumer` — often needed with enabled APIs  
 
-4. Bind **principalSet** so only your GitHub repo can impersonate the SA, e.g.:
+3. **IAM → Service accounts →** your deployer SA → **Keys → Add key → JSON**. Download the file **once**, never commit it.
 
-   ```text
-   principalSet://iam.googleapis.com/projects/604425268562/locations/global/workloadIdentityPools/POOL_ID/attribute.repository/OWNER/clawbank-application
-   ```
-
-5. In GitHub → **Settings → Secrets and variables → Actions**, add:
+4. In GitHub → **Repository → Settings → Secrets and variables → Actions**, add:
 
    | Secret | Value |
    |--------|--------|
-   | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full provider name, e.g. `projects/604425268562/locations/global/workloadIdentityPools/POOL_ID/providers/PROVIDER_ID` |
-   | `GCP_SERVICE_ACCOUNT_EMAIL` | `github-actions-deployer@clawbank.iam.gserviceaccount.com` |
+   | `GOOGLE_CREDENTIALS` | Paste the **entire** JSON key (single secret; must be valid JSON). |
    | `NEXT_PUBLIC_APP_URL` | Public URL of the **frontend** Cloud Run service (set after first deploy, or use your custom domain) |
    | `NEXT_PUBLIC_SUPABASE_URL` | From Supabase dashboard |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From Supabase dashboard |
 
 After the first frontend deploy, copy the Cloud Run URL into `NEXT_PUBLIC_APP_URL` and re-run the workflow (or rebuild) so redirects and client-side URLs match production.
+
+**Alternative (no JSON key):** Use [Workload Identity Federation with GitHub](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines#github) and change the workflow auth step to `workload_identity_provider` + `service_account` instead of `credentials_json`.
 
 ---
 
@@ -178,6 +172,7 @@ docker rm -f fe be
 Workflow: `.github/workflows/deploy-cloud-run.yml`
 
 - Triggers on **push to `main`** and **workflow_dispatch**.
+- Authenticates with **`GOOGLE_CREDENTIALS`** (service account JSON).
 - Builds and pushes both images, then deploys `clawbank-frontend` and `clawbank-backend`.
 
 To change region or names, edit the `env:` block at the top of that file.
