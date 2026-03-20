@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { runAgentInBackground } from "@/lib/run-agent";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 
 /** Start a background run. Returns runId immediately; run continues in background. */
 export async function POST(
@@ -8,8 +9,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: agentId } = await params;
-  const agent = await prisma.agent.findUnique({ where: { id: agentId } });
-  if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  const gate = await requireSessionAndOwnedAgent(agentId);
+  if (!gate.ok) return gate.response;
 
   const body = await req.json().catch(() => ({}));
   const triggerMessage =

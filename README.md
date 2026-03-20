@@ -18,9 +18,22 @@ A full-stack **AI Agent Marketplace** where users create, version, and publish A
 ## Tech stack
 
 - **Next.js 14** (App Router), **React**, **TypeScript**, **Tailwind CSS**
-- **Prisma** + **SQLite** (dev/MVP)
+- **Prisma** + **PostgreSQL** (Supabase-ready)
 - **Solana** (web3.js) for agent wallets
 - **Zod** for validation
+
+### Multi-tenant control plane (optional)
+
+A production-grade **control plane** design is provided for an AI Agent Marketplace that delegates execution to a third-party runtime (e.g. Amazon Bedrock AgentCore):
+
+- **Docs**: `docs/ARCHITECTURE.md`, `docs/SEQUENCES.md`, `docs/BILLING_AND_METERING.md`, `docs/SECURITY.md`, `docs/API.md`, `docs/SAMPLE_E2E_FLOW.md`
+- **Canonical AgentSpec**: `lib/agent-spec/` (Zod schema; no raw secrets)
+- **Runtime adapter**: `lib/adapters/` (interface + Bedrock stub)
+- **Secrets**: `lib/secrets/` (provider abstraction + example)
+- **Tools**: `lib/tools/` (narrow wrappers: sendReportEmail, postSlackMessage, queryResearchDatabase, etc.)
+- **Run orchestrator**: `lib/run/run-orchestrator.example.ts`
+- **NestJS backend**: `backend/` — REST API for agents, runs, triggers, secrets, billing. Run with `cd backend && npm install && npm run start:dev` (port 4000).
+- **DB schema (merge)**: `prisma/schema-marketplace.prisma` — Organization, MarketplaceAgent, AgentTrigger, Secret, BillingEvent, etc.
 
 ## Prerequisites
 
@@ -47,11 +60,33 @@ cp .env.example .env
 
 Edit `.env`:
 
-- `DATABASE_URL` — SQLite path, e.g. `file:./dev.db`
+- `DATABASE_URL` — PostgreSQL connection string (Supabase Postgres in production)
 - `NEXT_PUBLIC_APP_URL` — Base URL for the app (e.g. `http://localhost:3000`)
+- `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` — hosted auth (Supabase Auth)
+- `AUTH_MAX_SESSION_SECONDS` — optional wall-clock session cap (default 7 days); see `docs/AUTH.md`
+- `CRON_SECRET` — **required in production** for `/api/cron/*`
+- Optional backend CORS lock-down: `CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`
 - Optional: `OPENAI_API_KEY` (or other provider keys) for real LLM calls; without it, the app uses mock responses.
 
+### Hosted auth (prod-ready, free-tier friendly)
+
+Recommended provider: **Supabase Auth** (cloud-hosted), because it is easy to integrate in Next.js and has a strong free tier for new products.
+
+1. Create a Supabase project.
+2. In Supabase Dashboard -> Authentication -> URL Configuration:
+   - Site URL: `http://localhost:3000`
+   - Redirect URLs: `http://localhost:3000/auth/callback` (add production URLs when you deploy)
+3. Enable **Email**, **Google**, and **GitHub** providers (OAuth apps as needed).
+4. Copy project URL and **anon** key into `.env`.
+5. Start app and backend:
+   - `npm run dev`
+   - `cd backend && npm run start`
+
+**Strict auth:** nearly all routes (including `/`, `/agents`, `/workflow`, and `/api/*` except `/api/cron/*`) require a valid session. Details: [`docs/AUTH.md`](docs/AUTH.md).
+
 ### 3. Database
+
+Supabase Postgres + Prisma: see [`docs/SUPABASE_PRISMA.md`](docs/SUPABASE_PRISMA.md) (pooled `DATABASE_URL`, `DIRECT_URL`, and why Prisma CLI uses `.env`).
 
 Create the DB and apply the schema:
 

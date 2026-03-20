@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 
 /** Per-agent spend: total (all time) and session (current active session). */
 export async function GET(
@@ -7,8 +8,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: agentId } = await params;
-  const agent = await prisma.agent.findUnique({ where: { id: agentId } });
-  if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  const gate = await requireSessionAndOwnedAgent(agentId);
+  if (!gate.ok) return gate.response;
 
   const [totalResult, activeSession] = await Promise.all([
     prisma.usageLog.aggregate({

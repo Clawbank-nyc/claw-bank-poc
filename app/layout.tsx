@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Nav from "@/components/Nav";
-import Logo from "@/components/Logo";
+import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "ClawBank — AI Agent Marketplace",
@@ -24,18 +23,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased text-white min-h-screen" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-        <div className="min-h-screen flex flex-col">
-          <header className="sticky top-0 z-20 border-b border-white/[0.06] bg-[var(--bg-dark)]/70 backdrop-blur-xl shadow-[0_1px_0_0_rgba(255,255,255,0.03)]">
-            <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center gap-x-8 gap-y-2">
-              <Logo />
-              <Nav />
-            </div>
-          </header>
-
-          <main className="flex-1 w-full px-4 md:px-6 py-6 md:py-8">
-            {children}
-          </main>
-        </div>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 import { z } from "zod";
 
 const createBody = z.object({
@@ -26,6 +27,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  const gate = await requireSessionAndOwnedAgent(id);
+  if (!gate.ok) return gate.response;
+
   const body = await req.json();
   const parsed = createBody.safeParse(body);
   if (!parsed.success) {

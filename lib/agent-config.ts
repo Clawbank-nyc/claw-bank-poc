@@ -190,6 +190,8 @@ export interface MultiPromptConfig {
   preUserPrompt: string | null;
   /** Optional prompt injected after user message (e.g. "Answer in JSON") */
   postUserPrompt: string | null;
+  /** Optional structured output template / JSON schema hint */
+  outputTemplate?: string;
   /** Fallback prompts when primary fails or for energy saving */
   fallbackPrompts: { label: string; prompt: string }[];
   /** Use fallback when error (e.g. rate limit) */
@@ -223,6 +225,10 @@ export interface MemoryConfig {
   persistence: "none" | "session" | "durable";
   /** Max number of past turns to include */
   maxPastTurns: number;
+  /** UI alias for max past conversation turns */
+  maxHistoryTurns: number;
+  /** Compress older turns for long threads */
+  summarizeOldMessages: boolean;
   /** RAG: max chunks to retrieve */
   ragMaxChunks: number;
   /** RAG: similarity threshold 0..1 */
@@ -253,6 +259,14 @@ export interface SecurityConfig {
   requireApiKeyForProgrammatic: boolean;
   /** Allowed origins for web (CORS) */
   allowedOrigins: string[];
+  /** Cap outbound email tool usage per day */
+  maxEmailsPerDay: number;
+  /** Logging verbosity for runs */
+  logLevel: "off" | "info" | "verbose";
+  /** Days to retain logs / audit data */
+  retentionDays: number;
+  /** Persist structured audit events */
+  auditTrailEnabled: boolean;
 }
 
 /** Cost of use — pricing when agent is published to marketplace */
@@ -411,6 +425,7 @@ const defaultPrompts: MultiPromptConfig = {
   systemPrompt: "You are a helpful assistant. Answer concisely.",
   preUserPrompt: null,
   postUserPrompt: null,
+  outputTemplate: "",
   fallbackPrompts: [],
   useFallbackOnError: true,
   useFallbackDuringLowEnergy: true,
@@ -431,6 +446,8 @@ const defaultMemory: MemoryConfig = {
   useKnowledgeGraphForCostOptimization: false,
   persistence: "session",
   maxPastTurns: 20,
+  maxHistoryTurns: 20,
+  summarizeOldMessages: false,
   ragMaxChunks: 5,
   ragSimilarityThreshold: 0.7,
 };
@@ -449,6 +466,10 @@ const defaultSecurity: SecurityConfig = {
   allowlistUserIds: [],
   requireApiKeyForProgrammatic: false,
   allowedOrigins: ["*"],
+  maxEmailsPerDay: 10,
+  logLevel: "info",
+  retentionDays: 30,
+  auditTrailEnabled: true,
 };
 
 const defaultPricing: PricingConfig = {

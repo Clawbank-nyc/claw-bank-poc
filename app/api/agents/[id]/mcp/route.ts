@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToolsForAgent, callAgentMcpTool } from "@/lib/agent-mcp";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 
 /**
  * MCP-compatible JSON-RPC 2.0 endpoint for one agent.
@@ -32,9 +33,12 @@ function jsonRpcResult(id: number | string | null, result: unknown) {
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const agentId = params.id;
+  const { id: agentId } = await params;
+  const gate = await requireSessionAndOwnedAgent(agentId);
+  if (!gate.ok) return gate.response;
+
   let body: unknown;
   try {
     body = await req.json();

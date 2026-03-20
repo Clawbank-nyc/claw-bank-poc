@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createAgentWalletsBulk } from "@/lib/solana";
 import { mergeConfig, type AgentConfig } from "@/lib/agent-config";
+import { getPrismaUserFromSession } from "@/lib/auth/prisma-user";
 import { z } from "zod";
 
 const createBody = z.object({
@@ -9,12 +10,15 @@ const createBody = z.object({
   description: z.string().optional(),
   systemPrompt: z.string().min(1),
   workflow: z.string(), // JSON
-  ownerId: z.string().min(1),
   config: z.record(z.unknown()).nullable().optional(), // full AgentConfig as object
 });
 
 export async function GET() {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const agents = await prisma.agent.findMany({
+    where: { ownerId: session.prismaUser.id },
     include: { listing: true, owner: { select: { name: true, email: true } } },
     orderBy: { updatedAt: "desc" },
   });
@@ -22,6 +26,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const body = await req.json();
   const parsed = createBody.safeParse(body);
   if (!parsed.success) {
@@ -30,7 +37,8 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  const { name, description, systemPrompt, workflow, ownerId, config: configInput } = parsed.data;
+  const { name, description, systemPrompt, workflow, config: configInput } = parsed.data;
+  const ownerId = session.prismaUser.id;
   const fullConfig = mergeConfig((configInput ?? null) as Partial<AgentConfig> | null);
   const configStr = configInput != null ? JSON.stringify(fullConfig) : JSON.stringify(fullConfig);
 

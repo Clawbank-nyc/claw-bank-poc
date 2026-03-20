@@ -41,6 +41,7 @@ export default function PublishPage() {
   const [updateNotes, setUpdateNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   const parsedConfig = useMemo(() => {
     if (!agent?.config) return null;
@@ -118,10 +119,16 @@ export default function PublishPage() {
     setPricingModel((prev) => ({ ...prev, volumeRules: next }));
   }
 
+  function safePrice(n: number) {
+    const x = Number(n);
+    return Number.isFinite(x) && x >= 0 ? x : 0;
+  }
+
   async function handlePublish(e: React.FormEvent) {
     e.preventDefault();
     if (!agent) return;
     setPublishing(true);
+    setPublishError(null);
     try {
       const res = await fetch("/api/marketplace/publish", {
         method: "POST",
@@ -130,14 +137,29 @@ export default function PublishPage() {
           agentId: agent.id,
           updateNotes: updateNotes.trim() || "Initial publish",
           isFree,
-          pricePerRequest: isFree ? 0 : pricePerRequest,
-          pricePer1kInput: isFree ? 0 : pricePer1kInput,
-          pricePer1kOutput: isFree ? 0 : pricePer1kOutput,
-          estimatedBaseCost: suggestion?.estimatedInternalCostUsd ?? 0,
+          pricePerRequest: isFree ? 0 : safePrice(pricePerRequest),
+          pricePer1kInput: isFree ? 0 : safePrice(pricePer1kInput),
+          pricePer1kOutput: isFree ? 0 : safePrice(pricePer1kOutput),
+          estimatedBaseCost: safePrice(suggestion?.estimatedInternalCostUsd ?? 0),
           pricingModel: isFree ? null : pricingModel,
         }),
       });
-      if (res.ok) router.push(`/agents/${id}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg =
+          (typeof data.message === "string" && data.message) ||
+          (typeof data.error === "string" && data.error) ||
+          (data.error && typeof data.error === "object"
+            ? JSON.stringify(data.error)
+            : null) ||
+          `Publish failed (${res.status})`;
+        setPublishError(msg);
+        return;
+      }
+      router.push(`/agents/${id}`);
+      router.refresh();
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : "Network error while publishing");
     } finally {
       setPublishing(false);
     }
@@ -522,7 +544,12 @@ export default function PublishPage() {
         <p className="text-term-muted text-sm">
           Publishing creates a new immutable version from your current draft. Existing published versions stay unchanged.
         </p>
-        <button type="submit" className="btn btn-primary" disabled={publishing || !updateNotes.trim()}>
+        {publishError && (
+          <div className="rounded-xl border border-term-red/40 bg-term-red/10 px-4 py-3 text-sm text-term-red">
+            {publishError}
+          </div>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={publishing}>
           {publishing ? "Publishing…" : "Publish"}
         </button>
       </form>

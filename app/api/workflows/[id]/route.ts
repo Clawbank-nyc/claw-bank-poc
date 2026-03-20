@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getPrismaUserFromSession } from "@/lib/auth/prisma-user";
 import { z } from "zod";
 
 const nodeSchema = z.object({
@@ -22,10 +23,16 @@ const updateSchema = z.object({
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const row = await prisma.savedWorkflow.findUnique({ where: { id: params.id } });
-  if (!row) return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
+  const { id } = await params;
+  const row = await prisma.savedWorkflow.findUnique({ where: { id } });
+  if (!row || row.ownerId !== session.prismaUser.id) {
+    return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+  }
   return NextResponse.json(row);
 }
 
@@ -55,8 +62,16 @@ export async function PUT(
 
 export async function DELETE(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  await prisma.savedWorkflow.delete({ where: { id: params.id } });
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
+  const { id } = await params;
+  const existing = await prisma.savedWorkflow.findUnique({ where: { id } });
+  if (!existing || existing.ownerId !== session.prismaUser.id) {
+    return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+  }
+  await prisma.savedWorkflow.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }

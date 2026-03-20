@@ -1,5 +1,30 @@
 # Run indefinitely, spend visibility, and marketplace versioning — implementation
 
+---
+
+## Control plane (multi-tenant marketplace) — separate implementation
+
+A **production-grade control plane** for an AI Agent Marketplace that does **not** execute agents on our servers (execution is delegated to e.g. Amazon Bedrock AgentCore) is implemented as follows. See also the main README section "Multi-tenant control plane".
+
+| Deliverable | Location |
+|-------------|----------|
+| System architecture | `docs/ARCHITECTURE.md` |
+| Sequence diagrams | `docs/SEQUENCES.md` |
+| Billing and metering | `docs/BILLING_AND_METERING.md` |
+| Security | `docs/SECURITY.md` |
+| API reference | `docs/API.md` |
+| Sample E2E flow | `docs/SAMPLE_E2E_FLOW.md` |
+| Database schema (merge) | `prisma/schema-marketplace.prisma` |
+| AgentSpec (Zod) | `lib/agent-spec/` |
+| Runtime adapter interface + Bedrock stub | `lib/adapters/` |
+| Secret provider abstraction + example | `lib/secrets/` |
+| Tool wrappers (registry + definitions) | `lib/tools/` |
+| Run orchestrator example | `lib/run/run-orchestrator.example.ts` |
+| NestJS backend | `backend/` (agents, runs, triggers, secrets, billing) |
+| Frontend (admin) | `app/marketplace/admin/` (agents list, create with spec, runs, billing) |
+
+---
+
 ## 1. Implementation plan (summary)
 
 - **Persistent session model**: New `IndefiniteSession` table; one active (running/paused/starting) session per agent; status lifecycle: starting → running ⇄ paused → stopping → stopped | failed.

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { executeAgent } from "@/lib/agent-execution";
+import {
+  getAgentWithAccessForUser,
+  getPrismaUserFromSession,
+} from "@/lib/auth/prisma-user";
 import { z } from "zod";
 
 const body = z.object({
@@ -11,6 +15,9 @@ const body = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const parsed = body.safeParse(await req.json());
   if (!parsed.success) {
     return NextResponse.json(
@@ -18,6 +25,13 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const access = await getAgentWithAccessForUser(
+    parsed.data.agentId,
+    session.prismaUser.id
+  );
+  if (!access.ok) return access.response;
+
   try {
     const result = await executeAgent(
       parsed.data.agentId,

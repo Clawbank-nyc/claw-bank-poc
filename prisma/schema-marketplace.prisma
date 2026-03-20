@@ -1,0 +1,213 @@
+// =============================================================================
+// Multi-tenant AI Agent Marketplace — additional schema
+// Merge these models into the main schema.prisma for the control-plane backend.
+// Production: switch datasource to PostgreSQL for concurrency and scale.
+// =============================================================================
+
+// --- Multi-tenant root ------------------------------------------------------
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       UserOrgMembership[]
+  agents      MarketplaceAgent[]
+  secrets     Secret[]
+  billingEvents BillingEvent[]
+  usageMeters   UsageMeter[]
+  integrationConnections IntegrationConnection[]
+}
+
+model UserOrgMembership {
+  id             String       @id @default(cuid())
+  userId         String
+  organizationId String
+  role           String       // admin | member | viewer
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  @@unique([userId, organizationId])
+}
+
+// --- Marketplace Agent (control-plane agent with AgentSpec) ------------------
+model MarketplaceAgent {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String?
+  createdByUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  versions       MarketplaceAgentVersion[]
+  runs           MarketplaceAgentRun[]
+  triggers       AgentTrigger[]
+  runtimeDeployments RuntimeDeployment[]
+  toolBindings   ToolBinding[]
+}
+
+model MarketplaceAgentVersion {
+  id             String   @id @default(cuid())
+  agentId        String
+  agent          MarketplaceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  version        Int      // 1, 2, 3...
+  specJson       String   // Canonical AgentSpec (JSON)
+  createdAt      DateTime @default(now())
+  publishedAt    DateTime?
+  runs           MarketplaceAgentRun[]
+  runtimeDeployments RuntimeDeployment[]
+  @@unique([agentId, version])
+}
+
+// --- Runs and execution ------------------------------------------------------
+model MarketplaceAgentRun {
+  id                String   @id @default(cuid())
+  agentId           String
+  agent             MarketplaceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentVersionId    String
+  agentVersion      MarketplaceAgentVersion @relation(fields: [agentVersionId], references: [id], onDelete: Cascade)
+  triggerId         String?
+  trigger           AgentTrigger? @relation(fields: [triggerId], references: [id], onDelete: SetNull)
+  status            String   // pending | running | completed | failed | cancelled
+  correlationId     String?  // For observability
+  traceId           String?
+  inputSummary      String?  // Sanitized; no secrets
+  resultSummary     String?  // JSON or text summary
+  errorMessage      String?
+  startedAt         DateTime @default(now())
+  completedAt      DateTime?
+  outputDeliveredAt DateTime? // When UI/email/webhook delivery done
+  totalCostCents    Int      @default(0)
+  metadataJson      String?  // Tool calls, token counts, etc.
+  billingEvents     BillingEvent[]
+}
+
+// --- Triggers ----------------------------------------------------------------
+model AgentTrigger {
+  id             String   @id @default(cuid())
+  agentId        String
+  agent          MarketplaceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  type           String   // manual | cron | webhook | agent | api
+  configJson     String   // Type-specific config (cron expr, webhook path, etc.)
+  isEnabled      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  runs           MarketplaceAgentRun[]
+}
+
+// --- Tool catalog and bindings -----------------------------------------------
+model ToolDefinition {
+  id          String   @id @default(cuid())
+  key         String   @unique  // e.g. sendReportEmail, postSlackMessage
+  name        String
+  description String?
+  inputSchemaJson  String   // JSON Schema
+  outputSchemaJson String?
+  authMode        String   // none | org_secret | per_run_token
+  requiresApproval Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  bindings    ToolBinding[]
+}
+
+model ToolBinding {
+  id             String   @id @default(cuid())
+  agentId        String
+  agent          MarketplaceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  toolDefinitionId String
+  toolDefinition ToolDefinition @relation(fields: [toolDefinitionId], references: [id], onDelete: Cascade)
+  secretRefId    String?  // FK to Secret (reference only)
+  configJson     String?  // Tool-specific config (e.g. channel id)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// --- Secrets (references only; no raw value in DB) --------------------------
+model Secret {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String   // User-facing name, e.g. "OPENAI_API_KEY"
+  providerId     String   // External ID (e.g. Secrets Manager ARN)
+  provider       String   // aws_secrets_manager | vault | encrypted_db
+  metadataJson   String?  // Rotation hint, etc.
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@unique([organizationId, key])
+}
+
+// --- Integrations (OAuth, API connections) -----------------------------------
+model IntegrationConnection {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           String   // slack | email | database | api
+  configJson     String   // Encrypted or refs only
+  secretRefId    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// --- Runtime deployment (per agent version on provider) -----------------------
+model RuntimeDeployment {
+  id             String   @id @default(cuid())
+  agentId        String
+  agent          MarketplaceAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentVersionId String
+  agentVersion   MarketplaceAgentVersion @relation(fields: [agentVersionId], references: [id], onDelete: Cascade)
+  provider       String   // bedrock_agent_core | ...
+  providerDeploymentId String? // External runtime ID
+  status         String   // pending | active | failed | deleted
+  lastSyncedAt   DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// --- Billing and usage -------------------------------------------------------
+model BillingEvent {
+  id               String   @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  agentRunId       String?
+  run              MarketplaceAgentRun? @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+  eventType        String   // run_platform_fee | runtime_usage | email_delivery | tool_call | ...
+  quantity         Float    @default(1)
+  unit             String   // run | token | email | ...
+  unitPriceCents   Int
+  totalCents       Int
+  currency         String   @default("USD")
+  metadataJson     String?
+  createdAt        DateTime @default(now())
+}
+
+model UsageMeter {
+  id               String   @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  periodStart      DateTime // e.g. start of month
+  periodEnd        DateTime
+  dimension        String   // runs | tokens | emails | ...
+  quantity         Float    @default(0)
+  updatedAt        DateTime @updatedAt
+  @@unique([organizationId, periodStart, dimension])
+}
+
+// --- Output delivery ---------------------------------------------------------
+model WebhookSubscription {
+  id             String   @id @default(cuid())
+  agentId        String
+  url            String
+  secretRefId    String?  // For signing payloads
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model EmailDelivery {
+  id             String   @id @default(cuid())
+  agentRunId     String
+  to             String
+  subject        String?
+  status         String   // sent | failed
+  providerMessageId String?
+  createdAt      DateTime @default(now())
+}

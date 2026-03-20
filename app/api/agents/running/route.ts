@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getPrismaUserFromSession } from "@/lib/auth/prisma-user";
 
 /** List agents that have an active indefinite session (running/paused/starting). */
 export async function GET() {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const sessions = await prisma.indefiniteSession.findMany({
-    where: { status: { in: ["running", "paused", "starting"] } },
+    where: {
+      status: { in: ["running", "paused", "starting"] },
+      agent: { ownerId: session.prismaUser.id },
+    },
     include: {
       agent: {
         select: {

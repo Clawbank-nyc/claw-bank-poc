@@ -1,31 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { z } from "zod";
+import { getPrismaUserFromSession } from "@/lib/auth/prisma-user";
 
-const createBody = z.object({
-  name: z.string().min(1),
-  email: z.string().email(),
-});
-
+/** Current signed-in user only (no directory listing). */
 export async function GET() {
-  const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, createdAt: true },
-  });
-  return NextResponse.json(users);
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+  const u = session.prismaUser;
+  return NextResponse.json([
+    { id: u.id, name: u.name, email: u.email, createdAt: u.createdAt },
+  ]);
 }
 
-export async function POST(req: NextRequest) {
-  const parsed = createBody.safeParse(await req.json());
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.flatten().fieldErrors },
-      { status: 400 }
-    );
-  }
-  const user = await prisma.user.upsert({
-    where: { email: parsed.data.email },
-    update: { name: parsed.data.name },
-    create: parsed.data,
-  });
-  return NextResponse.json(user);
+export async function POST(_req: NextRequest) {
+  return NextResponse.json(
+    { error: "Users are created automatically when you sign in." },
+    { status: 403 }
+  );
 }

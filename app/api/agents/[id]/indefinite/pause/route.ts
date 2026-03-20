@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 
 /** Pause indefinite run. Idempotent. */
 export async function POST(
@@ -7,6 +8,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: agentId } = await params;
+  const gate = await requireSessionAndOwnedAgent(agentId);
+  if (!gate.ok) return gate.response;
+
   const session = await prisma.indefiniteSession.findFirst({
     where: {
       agentId,

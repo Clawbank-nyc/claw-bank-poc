@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { runIndefiniteWorkerTick } from "@/lib/indefinite-run-worker";
+import { requireSessionAndOwnedAgent } from "@/lib/auth/prisma-user";
 
 /** Start indefinite run. Idempotent: if agent already has active session, return it. */
 export async function POST(
@@ -8,8 +9,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: agentId } = await params;
-  const agent = await prisma.agent.findUnique({ where: { id: agentId } });
-  if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  const gate = await requireSessionAndOwnedAgent(agentId);
+  if (!gate.ok) return gate.response;
 
   const active = await prisma.indefiniteSession.findFirst({
     where: {

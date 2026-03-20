@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getPrismaUserFromSession } from "@/lib/auth/prisma-user";
 import { z } from "zod";
 
 const nodeSchema = z.object({
@@ -15,22 +16,26 @@ const edgeSchema = z.object({
 
 const createSchema = z.object({
   name: z.string().min(1),
-  ownerId: z.string().optional(),
   initialPrompt: z.string(),
   nodes: z.array(nodeSchema),
   edges: z.array(edgeSchema),
 });
 
-export async function GET(req: NextRequest) {
-  const ownerId = req.nextUrl.searchParams.get("ownerId");
+export async function GET(_req: NextRequest) {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const workflows = await prisma.savedWorkflow.findMany({
-    where: ownerId ? { ownerId } : undefined,
+    where: { ownerId: session.prismaUser.id },
     orderBy: { updatedAt: "desc" },
   });
   return NextResponse.json(workflows);
 }
 
 export async function POST(req: NextRequest) {
+  const session = await getPrismaUserFromSession();
+  if (!session.ok) return session.response;
+
   const parsed = createSchema.safeParse(await req.json());
   if (!parsed.success) {
     return NextResponse.json(
@@ -39,11 +44,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { name, ownerId, initialPrompt, nodes, edges } = parsed.data;
+  const { name, initialPrompt, nodes, edges } = parsed.data;
   const row = await prisma.savedWorkflow.create({
     data: {
       name,
-      ownerId: ownerId || null,
+      ownerId: session.prismaUser.id,
       initialPrompt,
       nodes: JSON.stringify(nodes),
       edges: JSON.stringify(edges),
