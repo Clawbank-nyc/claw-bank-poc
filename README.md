@@ -41,6 +41,7 @@ A production-grade **control plane** design is provided for an AI Agent Marketpl
 - **Backend** (NestJS in `backend/`): separate image + Cloud Run service **`clawbank-backend`**
 - **Supabase**: unchanged — auth + Postgres outside GCP
 - **CI/CD**: GitHub Actions builds both images on push to `main` and deploys to project **`clawbank`** (default region **`us-east1`**)
+- **Global external ALB (optional)**: Terraform in **`deploy/terraform/`** — set `TF_STATE_BUCKET` (+ optional `LB_*` hostnames) to provision a managed HTTPS load balancer in CI. See **`deploy/terraform/README.md`**.
 
 Full setup (GCP auth, secrets, env vars): **[`docs/DEPLOY_CLOUD_RUN.md`](docs/DEPLOY_CLOUD_RUN.md)**
 

@@ -1,0 +1,9 @@
+project_id                  = "clawbank"
+region                      = "us-east1"
+name_prefix                 = "clawbank"
+frontend_cloud_run_service  = "clawbank-frontend"
+backend_cloud_run_service   = "clawbank-backend"
+
+# Optional: set FQDNs for host-based routing + managed certificate.
+# app_hostname = "app.example.com"
+# api_hostname = "api.example.com"

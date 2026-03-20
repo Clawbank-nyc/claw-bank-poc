@@ -8,6 +8,8 @@
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #
+# Optional ALB (Terraform): set TF_STATE_BUCKET (+ LB_* hostnames). See deploy/terraform/README.md
+#
 # One-time GCP: enable APIs + Artifact Registry — see docs/DEPLOY_CLOUD_RUN.md
 # If CI cannot enable APIs, enable them in Console (or grant deployer roles/serviceusage.serviceUsageAdmin).
 
@@ -60,6 +62,7 @@ jobs:
             artifactregistry.googleapis.com \
             run.googleapis.com \
             iamcredentials.googleapis.com \
+            compute.googleapis.com \
             --project="${{ env.PROJECT_ID }}" \
             --quiet
 
@@ -133,3 +136,38 @@ jobs:
             --allow-unauthenticated \
             --port=8080 \
             --quiet
+
+      # Global external ALB (IaC): requires TF_STATE_BUCKET + deployer IAM (compute + state bucket).
+      - name: Setup Terraform
+        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.0"
+          terraform_wrapper: false
+
+      - name: Terraform Init (GCS backend)
+        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        working-directory: deploy/terraform
+        env:
+          CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
+        run: |
+          set -euo pipefail
+          BUCKET="${{ secrets.TF_STATE_BUCKET }}"
+          PREFIX="${{ secrets.TF_STATE_PREFIX }}"
+          PREFIX="${PREFIX:-clawbank-alb}"
+          terraform init -input=false \
+            -backend-config="bucket=${BUCKET}" \
+            -backend-config="prefix=${PREFIX}"
+
+      - name: Terraform Apply (global external ALB)
+        if: ${{ secrets.TF_STATE_BUCKET != '' }}
+        working-directory: deploy/terraform
+        env:
+          CLOUDSDK_CORE_DISABLE_PROMPTS: "1"
+          TF_VAR_project_id: ${{ env.PROJECT_ID }}
+          TF_VAR_region: ${{ env.REGION }}
+          TF_VAR_frontend_cloud_run_service: ${{ env.FRONTEND_SERVICE }}
+          TF_VAR_backend_cloud_run_service: ${{ env.BACKEND_SERVICE }}
+          TF_VAR_app_hostname: ${{ secrets.LB_APP_HOSTNAME }}
+          TF_VAR_api_hostname: ${{ secrets.LB_API_HOSTNAME }}
+        run: terraform apply -auto-approve

@@ -32,6 +32,7 @@ gcloud services enable \
   run.googleapis.com \
   artifactregistry.googleapis.com \
   iamcredentials.googleapis.com \
+  compute.googleapis.com \
   --project=clawbank
 ```
 
@@ -70,7 +71,8 @@ The deploy workflow uses **`google-github-actions/auth`** with **`credentials_js
    - `roles/iam.serviceAccountUser` — act as the Cloud Run runtime service account when deploying  
    - `roles/artifactregistry.writer` — push images  
    - `roles/serviceusage.serviceUsageConsumer` — use enabled APIs  
-   - *(Optional)* `roles/serviceusage.serviceUsageAdmin` — lets CI run `gcloud services enable` (see §1). Skip if you enable APIs manually once.
+   - *(Optional)* `roles/serviceusage.serviceUsageAdmin` — lets CI run `gcloud services enable` (see §1). Skip if you enable APIs manually once.  
+   - *(If using Terraform for the load balancer)* `roles/compute.admin` (or narrower LB/NEG roles) on the project, plus **`storage.objectAdmin`** (or `roles/storage.admin`) on the **Terraform state GCS bucket**.
 
 3. **IAM → Service accounts →** your deployer SA → **Keys → Add key → JSON**. Download the file **once**, never commit it.
 
@@ -105,11 +107,37 @@ Set at least:
 ### Backend (`clawbank-backend`)
 
 - `PORT` is set by Cloud Run (8080).
-- Set `CORS_ORIGINS` to your **frontend** origin, e.g. `https://clawbank-frontend-xxxxx.run.app` (comma-separated if multiple).
+- Set `CORS_ORIGINS` to your **frontend** origin, e.g. `https://clawbank-frontend-xxxxx.run.app` or your **`app`** hostname behind the load balancer (comma-separated if multiple).
+- Set **`NEXT_PUBLIC_CONTROL_PLANE_API`** (build-time) to the public Nest base URL, e.g. `https://api.yourdomain.com` when routing the API host through the ALB.
 
 ---
 
-## 5. Local Docker (optional)
+## 5. Global external Application Load Balancer (Terraform IaC)
+
+Infrastructure lives in **`deploy/terraform/`**. It provisions a **global external Application Load Balancer** (`EXTERNAL_MANAGED`) with **serverless NEGs** to `clawbank-frontend` and `clawbank-backend` (Cloud Run must exist **before** the first `terraform apply`).
+
+| Concept | Notes |
+|--------|--------|
+| **TLS** | Google-managed certs when you set hostnames; DNS **A/AAAA** for `app` + `api` hostnames must point at the LB IP before certificates become **ACTIVE**. |
+| **Routing** | **Host-based**: `app_hostname` → Next.js, `api_hostname` → Nest (`/api/...`). If both hostnames are empty, Terraform still creates an **HTTP :80** LB (default backend = frontend). |
+| **State** | Use a **GCS bucket** for remote state (required for CI). Create a bucket once and grant the deployer SA **object read/write** on it. |
+
+**GitHub Actions secrets (optional)**
+
+| Secret | Purpose |
+|--------|---------|
+| `TF_STATE_BUCKET` | If set, runs **Terraform Init + Apply** after Cloud Run deploy. |
+| `TF_STATE_PREFIX` | Optional; defaults to `clawbank-alb`. |
+| `LB_APP_HOSTNAME` | e.g. `app.example.com` — **TLS + host rule** for the frontend. |
+| `LB_API_HOSTNAME` | e.g. `api.example.com` — **TLS + host rule** for Nest. |
+
+After apply, read **`load_balancer_ip`** from `terraform output` and create DNS records. Point **`NEXT_PUBLIC_APP_URL`** / **`NEXT_PUBLIC_CONTROL_PLANE_API`** at the HTTPS URLs.
+
+Details: **`deploy/terraform/README.md`**.
+
+---
+
+## 6. Local Docker (optional)
 
 ### One command: Postgres + frontend + backend
 
@@ -176,18 +204,20 @@ docker rm -f fe be
 
 ---
 
-## 6. GitHub Actions
+## 7. GitHub Actions
 
 Workflow: `.github/workflows/deploy-cloud-run.yml`
 
 - Triggers on **push to `main`** and **workflow_dispatch**.
 - Authenticates with **`GOOGLE_CREDENTIALS`** (service account JSON).
+- Enables **Compute** API alongside Artifact Registry / Run (for Terraform when used).
 - Builds and pushes both images, then deploys `clawbank-frontend` and `clawbank-backend`.
+- If **`TF_STATE_BUCKET`** is set, runs **Terraform** in `deploy/terraform/` to create/update the **global external ALB**.
 
 To change region or names, edit the `env:` block at the top of that file.
 
 ---
 
-## 7. Supabase auth redirect URLs
+## 8. Supabase auth redirect URLs
 
 In the Supabase dashboard, add your production frontend URL (and `/auth/callback` if you use that path) to **Redirect URLs**.
