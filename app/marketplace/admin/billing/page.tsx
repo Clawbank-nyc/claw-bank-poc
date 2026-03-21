@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
 
-const API_BASE = process.env.NEXT_PUBLIC_CONTROL_PLANE_API ?? "http://localhost:4000/api";
+const API_BASE = CONTROL_PLANE_API_BASE;
 
 export default function MarketplaceBillingPage() {
   const [summary, setSummary] = useState<{ totalCents?: number; eventCount?: number }>({});

@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { parseAgentSpec } from "@/lib/agent-spec";
+import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
 
-const API_BASE = process.env.NEXT_PUBLIC_CONTROL_PLANE_API ?? "http://localhost:4000/api";
+const API_BASE = CONTROL_PLANE_API_BASE;
 
 const DEFAULT_SPEC = {
   version: "1.0" as const,
