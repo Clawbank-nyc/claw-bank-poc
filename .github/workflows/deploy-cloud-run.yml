@@ -8,6 +8,10 @@
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
 #   NEXT_PUBLIC_CONTROL_PLANE_API — Nest control plane (e.g. https://api.clawbank.to/api in production)
 #
+# Required for frontend Cloud Run runtime (Prisma / lib/db.ts):
+#   PROD_DATABASE_URL — Supabase pooler URL (or primary Postgres URL)
+#   PROD_DIRECT_URL — Supabase direct Postgres URL (migrations / Prisma directUrl)
+#
 # Optional ALB (Terraform): set repository variable TF_STATE_BUCKET (e.g. tf_state_clawbank) or secret;
 #   optional LB_APP_HOSTNAME / LB_API_HOSTNAME secrets. See docs/GITHUB_SECRETS.md
 #
@@ -120,7 +124,36 @@ jobs:
           echo "BACKEND_IMAGE=$IMG_SHA" >> "$GITHUB_ENV"
 
       - name: Deploy frontend to Cloud Run
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PROD_DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
         run: |
+          set -euo pipefail
+          if [ -z "${PROD_DATABASE_URL:-}" ] || [ -z "${PROD_DIRECT_URL:-}" ]; then
+            echo "::error::Set GitHub Actions secrets PROD_DATABASE_URL and PROD_DIRECT_URL (Supabase pooler + direct). See docs/GITHUB_SECRETS.md"
+            exit 1
+          fi
+          # Safe env file for URLs that contain & and = (avoids --set-env-vars delimiter issues)
+          python3 << 'PY'
+          import os
+          from pathlib import Path
+
+          def yaml_double_quoted(s: str) -> str:
+              return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+          u = os.environ["PROD_DATABASE_URL"]
+          d = os.environ["PROD_DIRECT_URL"]
+          body = "\n".join(
+              [
+                  "DATABASE_ENV: production",
+                  f"PROD_DATABASE_URL: {yaml_double_quoted(u)}",
+                  f"PROD_DIRECT_URL: {yaml_double_quoted(d)}",
+                  f"DATABASE_URL: {yaml_double_quoted(u)}",
+                  f"DIRECT_URL: {yaml_double_quoted(d)}",
+              ]
+          )
+          Path("/tmp/crun-frontend-env.yaml").write_text(body + "\n", encoding="utf-8")
+          PY
           gcloud run deploy "${{ env.FRONTEND_SERVICE }}" \
             --image="${FRONTEND_IMAGE}" \
             --region="${{ env.REGION }}" \
@@ -128,6 +161,7 @@ jobs:
             --platform=managed \
             --allow-unauthenticated \
             --port=8080 \
+            --env-vars-file=/tmp/crun-frontend-env.yaml \
             --quiet
 
       - name: Deploy backend to Cloud Run

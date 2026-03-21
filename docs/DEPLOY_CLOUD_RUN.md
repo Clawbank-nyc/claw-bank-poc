@@ -83,6 +83,8 @@ The deploy workflow uses **`google-github-actions/auth`** with **`credentials_js
    | `GOOGLE_CREDENTIALS` | Paste the **entire** JSON key (single secret; must be valid JSON). |
    | `NEXT_PUBLIC_SUPABASE_URL` | From Supabase dashboard |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | From Supabase dashboard |
+   | `PROD_DATABASE_URL` | Supabase **pooler** connection string (same as in `.env` when `DATABASE_ENV=production`) |
+   | `PROD_DIRECT_URL` | Supabase **direct** Postgres URL (for Prisma `directUrl`) |
 
 No `NEXT_PUBLIC_APP_URL`: redirects use **request headers** on the server and **`window.location.origin`** in the browser.
 
@@ -92,16 +94,23 @@ No `NEXT_PUBLIC_APP_URL`: redirects use **request headers** on the server and **
 
 ## 4. Cloud Run environment variables (runtime)
 
-The workflow only updates the **image**. Configure **secrets and DB** on each service (console or `gcloud run services update`).
+The **Deploy Cloud Run** workflow sets the frontend **database** env from GitHub secrets **`PROD_DATABASE_URL`** and **`PROD_DIRECT_URL`** on each deploy (`DATABASE_ENV=production`, plus `DATABASE_URL` / `DIRECT_URL` mirrored for Prisma). If those secrets are missing, the deploy step fails with a clear error.
+
+You can still add or override vars in the console or `gcloud run services update` (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
 
 ### Frontend (`clawbank-frontend`)
 
-Set at least:
+**From CI (required secrets):**
 
-- `DATABASE_ENV=production`
-- `PROD_DATABASE_URL` / `PROD_DIRECT_URL` (Supabase Postgres pooler + direct, same as local `.env` docs)  
-  Or legacy: `DATABASE_URL` + `DIRECT_URL` if you align `lib/db.ts` / Prisma usage.
-- `NEXT_PUBLIC_SUPABASE_*` are baked into the client at **build**; server still needs any server-only vars you use (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
+- `PROD_DATABASE_URL` / `PROD_DIRECT_URL` — Supabase pooler + direct (same strings as `.env` / `.env.example`).
+
+**Baked at Docker build (not runtime):**
+
+- `NEXT_PUBLIC_SUPABASE_*` — client bundle.
+
+**Optional (set manually on the service if needed):**
+
+- `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`, etc.
 
 ### Backend (`clawbank-backend`)
 
