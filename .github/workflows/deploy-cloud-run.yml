@@ -12,6 +12,10 @@
 #   PROD_DATABASE_URL — Supabase pooler URL (or primary Postgres URL)
 #   PROD_DIRECT_URL — Supabase direct Postgres URL (migrations / Prisma directUrl)
 #
+# Schema deploy: when `prisma/**` changes on push to main, CI runs `npx prisma db push` before
+# building images, with DATABASE_URL=PROD_DATABASE_URL and DIRECT_URL=PROD_DIRECT_URL.
+# Manual run: workflow_dispatch → enable "Run Prisma db push" to push schema without a prisma path change.
+#
 # Optional ALB (Terraform): set repository variable TF_STATE_BUCKET (e.g. tf_state_clawbank) or secret;
 #   optional LB_APP_HOSTNAME / LB_API_HOSTNAME secrets. See docs/GITHUB_SECRETS.md
 #
@@ -24,6 +28,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      prisma_db_push:
+        description: Run prisma db push against production (uses PROD_DATABASE_URL + PROD_DIRECT_URL)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,6 +62,32 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Prisma schema changes
+        uses: dorny/paths-filter@v3
+        id: prisma-changed
+        with:
+          filters: |
+            prisma:
+              - 'prisma/**'
+
+      - name: Prisma db push (production)
+        if: |
+          steps.prisma-changed.outputs.prisma == 'true' ||
+          (github.event_name == 'workflow_dispatch' && github.event.inputs.prisma_db_push == 'true')
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ] || [ -z "${DIRECT_URL:-}" ]; then
+            echo "::error::Set GitHub secrets PROD_DATABASE_URL and PROD_DIRECT_URL before prisma db push. See docs/GITHUB_SECRETS.md"
+            exit 1
+          fi
+          npm ci
+          npx prisma db push
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2

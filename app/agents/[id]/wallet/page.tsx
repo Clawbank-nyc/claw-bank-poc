@@ -1,9 +1,14 @@
 "use client";
 
+import { useConnection, useWallet } from "@solana/wallet-adapter-react";
+import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
+import { Transaction } from "@solana/web3.js";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { SolanaWalletProviders } from "@/components/solana/SolanaWalletProviders";
 import type { RevenueSplitEntry } from "@/lib/agent-config";
+import { base64ToUint8Array } from "@/lib/bytes-base64";
 
 type Agent = { id: string; name: string; config: string | null };
 
@@ -15,7 +20,169 @@ type WalletItem = {
   balanceSol: number;
 };
 
-export default function AgentWalletPage() {
+function FundFromLinkedSection({
+  agentId,
+  wallets,
+  onFunded,
+}: {
+  agentId: string;
+  wallets: WalletItem[];
+  onFunded: () => void;
+}) {
+  const { connection } = useConnection();
+  const { publicKey, signTransaction, connected } = useWallet();
+  const [linked, setLinked] = useState<string | null>(null);
+  const [linkedLoading, setLinkedLoading] = useState(true);
+  const [targetWalletId, setTargetWalletId] = useState("");
+  const [amount, setAmount] = useState("0.01");
+  const [busy, setBusy] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localOk, setLocalOk] = useState<string | null>(null);
+
+  const refreshLinked = useCallback(async () => {
+    setLinkedLoading(true);
+    try {
+      const res = await fetch("/api/account/wallet");
+      const data = await res.json();
+      if (res.ok) setLinked(data.linkedSolanaPublicKey ?? null);
+      else setLinked(null);
+    } catch {
+      setLinked(null);
+    } finally {
+      setLinkedLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLinked();
+  }, [refreshLinked]);
+
+  useEffect(() => {
+    if (wallets.length > 0 && !targetWalletId) {
+      setTargetWalletId(wallets[0].id);
+    }
+  }, [wallets, targetWalletId]);
+
+  async function fund() {
+    setLocalError(null);
+    setLocalOk(null);
+    if (!linked) {
+      setLocalError("Link a wallet in Profile settings (Solana wallet section) first.");
+      return;
+    }
+    if (!connected || !publicKey || !signTransaction) {
+      setLocalError("Connect your Solana wallet.");
+      return;
+    }
+    if (publicKey.toBase58() !== linked) {
+      setLocalError("Connect the same wallet address you linked to your account.");
+      return;
+    }
+    const amountSol = parseFloat(amount);
+    if (!Number.isFinite(amountSol) || amountSol <= 0) {
+      setLocalError("Enter a valid SOL amount.");
+      return;
+    }
+    if (!targetWalletId) {
+      setLocalError("Choose an agent wallet to receive SOL.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/wallet/fund-from-linked/build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          agentId,
+          agentWalletId: targetWalletId,
+          amountSol,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(typeof data.error === "string" ? data.error : "Could not build transaction");
+      }
+      const tx = Transaction.from(base64ToUint8Array(data.transactionBase64 as string));
+      const signed = await signTransaction(tx);
+      const sig = await connection.sendRawTransaction(signed.serialize(), {
+        skipPreflight: false,
+        maxRetries: 3,
+      });
+      const lastValidBlockHeight = data.lastValidBlockHeight as number;
+      const blockhash = signed.recentBlockhash ?? tx.recentBlockhash;
+      if (!blockhash) throw new Error("Missing blockhash");
+      await connection.confirmTransaction(
+        { signature: sig, blockhash, lastValidBlockHeight },
+        "confirmed"
+      );
+      setLocalOk(`Sent. Signature: ${sig}`);
+      onFunded();
+    } catch (e) {
+      setLocalError(e instanceof Error ? e.message : "Transfer failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2 className="font-semibold text-lg mb-2">Fund from your linked wallet</h2>
+      <p className="text-sm text-slate-400 mb-4">
+        Sign a transfer from the Solana address linked to your Clawbank account into this agent&apos;s custodial wallet.
+        Your linked address:{" "}
+        {linkedLoading ? (
+          <span className="text-slate-500">…</span>
+        ) : linked ? (
+          <span className="font-mono text-xs break-all text-slate-300">{linked}</span>
+        ) : (
+          <span className="text-amber-500">none — set it in Profile settings</span>
+        )}
+      </p>
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <WalletMultiButton className="!bg-claw-accent !text-black hover:!opacity-90" />
+      </div>
+      {localError && <p className="text-red-400 text-sm mb-2">{localError}</p>}
+      {localOk && <p className="text-emerald-400 text-sm mb-2 break-all">{localOk}</p>}
+      <div className="flex flex-wrap gap-3 items-end">
+        <div>
+          <label className="block text-xs text-slate-500 mb-1">Receive into</label>
+          <select
+            className="input min-w-[12rem]"
+            value={targetWalletId}
+            onChange={(e) => setTargetWalletId(e.target.value)}
+          >
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label || w.id.slice(0, 8)} ({w.balanceSol} SOL)
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs text-slate-500 mb-1">Amount (SOL)</label>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            className="input w-28"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy || wallets.length === 0}
+          onClick={() => void fund()}
+        >
+          {busy ? "Signing…" : "Sign & send SOL"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function AgentWalletPageInner() {
   const params = useParams();
   const id = params.id as string;
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -177,6 +344,7 @@ export default function AgentWalletPage() {
         <p className="text-slate-400">Loading…</p>
       ) : (
         <div className="space-y-8">
+          <FundFromLinkedSection agentId={id} wallets={wallets} onFunded={() => void loadData()} />
           {/* Wallets list */}
           <section className="card">
             <h2 className="font-semibold text-lg mb-3">Wallets</h2>
@@ -325,5 +493,13 @@ export default function AgentWalletPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AgentWalletPage() {
+  return (
+    <SolanaWalletProviders>
+      <AgentWalletPageInner />
+    </SolanaWalletProviders>
   );
 }

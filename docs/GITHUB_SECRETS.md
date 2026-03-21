@@ -31,7 +31,7 @@ gh secret set GOOGLE_CREDENTIALS --repo densub/claw-bank-poc < path/to/deployer-
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Secret | Frontend Docker build |
 | `NEXT_PUBLIC_CONTROL_PLANE_API` | Secret | Frontend Docker build — Nest base URL with `/api` (e.g. `https://api.clawbank.to/api`) |
 | `PROD_DATABASE_URL` | **Secret (required for deploy)** | Supabase **pooler** URL — injected into **Cloud Run** frontend as `DATABASE_ENV=production` + Prisma `DATABASE_URL` |
-| `PROD_DIRECT_URL` | **Secret (required for deploy)** | Supabase **direct** Postgres URL — same as `DIRECT_URL` in `.env`; injected as `PROD_DIRECT_URL` + Prisma `DIRECT_URL` |
+| `PROD_DIRECT_URL` | **Secret (required for deploy)** | Supabase **direct** Postgres URL — same as `DIRECT_URL` in `.env`; injected as `PROD_DIRECT_URL` + Prisma `DIRECT_URL`; also used as **`DIRECT_URL`** when CI runs `prisma db push` before deploy |
 | `DATABASE_URL` / `DIRECT_URL` | Secret (optional) | Synced by `gh-sync-secrets-from-env.sh` for local/CLI parity; deploy uses **`PROD_*`** above |
 | `TF_STATE_BUCKET` | **Variable** (or secret) | Terraform GCS backend — e.g. `tf_state_clawbank` |
 | `TF_STATE_PREFIX` | **Variable** (optional) | Defaults to `clawbank-alb` |

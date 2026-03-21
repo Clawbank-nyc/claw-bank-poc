@@ -96,6 +96,17 @@ No `NEXT_PUBLIC_APP_URL`: redirects use **request headers** on the server and **
 
 The **Deploy Cloud Run** workflow sets the frontend **database** env from GitHub secrets **`PROD_DATABASE_URL`** and **`PROD_DIRECT_URL`** on each deploy (`DATABASE_ENV=production`, plus `DATABASE_URL` / `DIRECT_URL` mirrored for Prisma). If those secrets are missing, the deploy step fails with a clear error.
 
+### Prisma `db push` in CI
+
+Before Docker builds, the workflow may run **`npx prisma db push`** against production Postgres when:
+
+- **`prisma/**` changed** in the pushed commit on `main`, or  
+- You run **Actions → Deploy Cloud Run → Run workflow** and enable **Run Prisma db push**.
+
+Environment for that step matches Prisma’s datasource: **`DATABASE_URL`** = secret `PROD_DATABASE_URL`, **`DIRECT_URL`** = secret **`PROD_DIRECT_URL`** (direct connection for schema DDL). The GitHub deployer does not need GCP DB access—only valid Supabase URLs in secrets.
+
+Destructive schema changes may fail until you run an interactive `db push` locally with `--accept-data-loss` or switch to migrations; that is intentional for production safety.
+
 You can still add or override vars in the console or `gcloud run services update` (e.g. `CRON_SECRET`, `AUTH_MAX_SESSION_SECONDS`).
 
 ### Frontend (`clawbank-frontend`)

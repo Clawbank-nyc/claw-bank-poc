@@ -12,6 +12,7 @@ export default function Nav() {
   const isMarketplace = pathname === "/";
   const isAgents = pathname.startsWith("/agents");
   const isWorkflow = pathname.startsWith("/workflow");
+  const isAccountSettings = pathname.startsWith("/account");
 
   return (
     <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -32,6 +33,12 @@ export default function Nav() {
         className={isWorkflow ? activeClasses : inactiveClasses}
       >
         workflow
+      </Link>
+      <Link
+        href="/account/settings"
+        className={isAccountSettings ? activeClasses : inactiveClasses}
+      >
+        settings
       </Link>
     </nav>
   );

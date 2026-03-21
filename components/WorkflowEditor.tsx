@@ -36,6 +36,43 @@ function agentPriceLabel(agent: Agent): string {
   return `$${agent.listing.pricePerRequest.toFixed(4)}/req`;
 }
 
+type MarketplaceListingRow = {
+  isFree: boolean;
+  pricePerRequest: number;
+  pricePer1kInput: number;
+  pricePer1kOutput: number;
+  estimatedBaseCost?: number | null;
+  agent: {
+    id: string;
+    name: string;
+    owner?: { name: string } | null;
+  };
+};
+
+function listingRowToAgent(row: MarketplaceListingRow): Agent {
+  return {
+    id: row.agent.id,
+    name: row.agent.name,
+    listing: {
+      isFree: row.isFree,
+      pricePerRequest: row.pricePerRequest,
+      pricePer1kInput: row.pricePer1kInput,
+      pricePer1kOutput: row.pricePer1kOutput,
+      estimatedBaseCost: row.estimatedBaseCost ?? undefined,
+    },
+  };
+}
+
+/** Merge “my agents” (authoritative) with marketplace-only agents for id → Agent lookups. */
+function mergeAgentDirectory(mine: Agent[], fromMarketplace: Agent[]): Agent[] {
+  const map = new Map<string, Agent>();
+  for (const a of mine) map.set(a.id, a);
+  for (const a of fromMarketplace) {
+    if (!map.has(a.id)) map.set(a.id, a);
+  }
+  return Array.from(map.values());
+}
+
 type AgentNodeData = {
   agentId: string;
   agentName: string;
@@ -104,10 +141,15 @@ function parseWorkflowIntoNodesEdges(
   return { nodes, edges: rawEdges as Edge[] };
 }
 
+type AgentPickerTab = "mine" | "marketplace";
+
 function GraphEditorInner({ workflowId }: { workflowId?: string }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [myAgents, setMyAgents] = useState<Agent[]>([]);
+  const [marketplaceAgents, setMarketplaceAgents] = useState<Agent[]>([]);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [agentPickerTab, setAgentPickerTab] = useState<AgentPickerTab>("mine");
   const [initialPrompt, setInitialPrompt] = useState("");
   const [workflowName, setWorkflowName] = useState("Untitled workflow");
   const [workflows, setWorkflows] = useState<SavedWorkflowRow[]>([]);
@@ -123,29 +165,70 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
     totalCost: number;
   } | null>(null);
 
+  const agentDirectory = useMemo(
+    () => mergeAgentDirectory(myAgents, marketplaceAgents),
+    [myAgents, marketplaceAgents]
+  );
+
+  const pickerAgents =
+    agentPickerTab === "mine" ? myAgents : marketplaceAgents;
+
   useEffect(() => {
-    fetch("/api/agents")
-      .then((r) => r.json())
-      .then((list) => setAgents(Array.isArray(list) ? list : []))
-      .catch(() => setAgents([]));
+    setLoadedId(null);
+  }, [workflowId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setCatalogReady(false);
+
+    (async () => {
+      const [mineRes, mpRes] = await Promise.all([fetch("/api/agents"), fetch("/api/marketplace")]);
+      if (cancelled) return;
+      try {
+        const list = mineRes.ok ? await mineRes.json() : [];
+        setMyAgents(Array.isArray(list) ? (list as Agent[]) : []);
+      } catch {
+        setMyAgents([]);
+      }
+      try {
+        const data = mpRes.ok ? await mpRes.json() : [];
+        setMarketplaceAgents(
+          Array.isArray(data)
+            ? (data as MarketplaceListingRow[]).map(listingRowToAgent)
+            : []
+        );
+      } catch {
+        setMarketplaceAgents([]);
+      }
+      if (!cancelled) setCatalogReady(true);
+    })();
 
     if (!workflowId) {
       fetch("/api/workflows")
         .then((r) => r.json())
-        .then((list) => setWorkflows(Array.isArray(list) ? list : []))
+        .then((list) => {
+          if (Array.isArray(list)) setWorkflows(list);
+        })
         .catch(() => setWorkflows([]));
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [workflowId]);
 
   useEffect(() => {
-    if (!workflowId || agents.length === 0 || loadedId === workflowId) return;
+    if (!workflowId || !catalogReady || loadedId === workflowId) return;
     fetch(`/api/workflows/${workflowId}`)
       .then((r) => {
         if (!r.ok) throw new Error("Workflow not found");
         return r.json();
       })
       .then((row: SavedWorkflowRow) => {
-        const { nodes: loadedNodes, edges: loadedEdges } = parseWorkflowIntoNodesEdges(row, agents);
+        const { nodes: loadedNodes, edges: loadedEdges } = parseWorkflowIntoNodesEdges(
+          row,
+          agentDirectory
+        );
         setNodes(loadedNodes);
         setEdges(loadedEdges);
         setInitialPrompt(row.initialPrompt || "");
@@ -161,7 +244,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
           totalCost: 0,
         });
       });
-  }, [workflowId, agents, loadedId, setNodes, setEdges]);
+  }, [workflowId, catalogReady, agentDirectory, loadedId, setNodes, setEdges]);
 
   const onConnect = useCallback(
     (params: Connection) => setEdges((eds) => addEdge(params, eds)),
@@ -170,7 +253,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
 
   const addAgentNode = useCallback(
     (agentId: string) => {
-      const agent = agents.find((a) => a.id === agentId);
+      const agent = agentDirectory.find((a) => a.id === agentId);
       const name = agent?.name ?? agentId.slice(0, 8);
       const priceLabel = agent ? agentPriceLabel(agent) : "—";
       const id = `node-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -183,7 +266,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
         })
       );
     },
-    [agents, setNodes]
+    [agentDirectory, setNodes]
   );
 
   const selectedNodeId = nodes.find((n) => n.selected)?.id ?? null;
@@ -310,7 +393,10 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
       const row = workflows.find((w) => w.id === id);
       if (!row) return;
       try {
-        const { nodes: loadedNodes, edges: loadedEdges } = parseWorkflowIntoNodesEdges(row, agents);
+        const { nodes: loadedNodes, edges: loadedEdges } = parseWorkflowIntoNodesEdges(
+          row,
+          agentDirectory
+        );
         setNodes(loadedNodes);
         setEdges(loadedEdges);
         setInitialPrompt(row.initialPrompt || "");
@@ -325,7 +411,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
         });
       }
     },
-    [workflows, agents, setNodes, setEdges]
+    [workflows, agentDirectory, setNodes, setEdges]
   );
 
   const deleteSelected = useCallback(() => {
@@ -337,7 +423,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
     let sum = 0;
     nodes.forEach((n) => {
       if (n.type !== "agent" || !n.data?.agentId) return;
-      const agent = agents.find((a) => a.id === n.data.agentId);
+      const agent = agentDirectory.find((a) => a.id === n.data.agentId);
       if (!agent?.listing) return;
       const c =
         (agent.listing as { estimatedBaseCost?: number }).estimatedBaseCost ??
@@ -346,7 +432,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
       sum += c;
     });
     return sum;
-  }, [nodes, agents]);
+  }, [nodes, agentDirectory]);
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
@@ -398,22 +484,62 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
               </select>
             )}
             <h2 className="font-semibold mb-2">Add agent</h2>
+            <div className="flex rounded-lg border border-term-border overflow-hidden mb-2">
+              <button
+                type="button"
+                className={`flex-1 text-xs py-2 px-2 font-medium transition-colors ${
+                  agentPickerTab === "mine"
+                    ? "bg-term-cyan/20 text-term-cyan"
+                    : "bg-term-pane text-term-muted hover:text-term-text"
+                }`}
+                onClick={() => setAgentPickerTab("mine")}
+              >
+                My agents
+              </button>
+              <button
+                type="button"
+                className={`flex-1 text-xs py-2 px-2 font-medium transition-colors border-l border-term-border ${
+                  agentPickerTab === "marketplace"
+                    ? "bg-term-cyan/20 text-term-cyan"
+                    : "bg-term-pane text-term-muted hover:text-term-text"
+                }`}
+                onClick={() => setAgentPickerTab("marketplace")}
+              >
+                Marketplace
+              </button>
+            </div>
             <select
               className="input w-full"
               value=""
+              disabled={!catalogReady}
               onChange={(e) => {
                 const v = e.target.value;
                 if (v) addAgentNode(v);
                 e.target.value = "";
               }}
             >
-              <option value="">— Select agent —</option>
-              {agents.map((a) => (
+              <option value="">
+                {catalogReady
+                  ? "— Select agent —"
+                  : "Loading agents…"}
+              </option>
+              {pickerAgents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
+                  {agentPickerTab === "marketplace" && a.listing?.isFree ? " (free)" : ""}
+                  {agentPickerTab === "marketplace" && a.listing && !a.listing.isFree
+                    ? ` ($${a.listing.pricePerRequest.toFixed(4)}/req)`
+                    : ""}
                 </option>
               ))}
             </select>
+            {catalogReady && pickerAgents.length === 0 && (
+              <p className="text-term-muted text-xs mt-2">
+                {agentPickerTab === "mine"
+                  ? "You have no agents yet. Create one under Agents, or switch to Marketplace."
+                  : "No marketplace listings yet."}
+              </p>
+            )}
             <p className="text-term-muted text-xs mt-2">
               Drag nodes to arrange. Connect output (right) to input (left) of another node.
             </p>
