@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { RevenueSplitEntry } from "@/lib/agent-config";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = { id: string; name: string; config: string | null };
 
@@ -35,7 +36,7 @@ export default function AgentWalletPage() {
     setError(null);
     try {
       const [agentRes, walletRes] = await Promise.all([
-        fetch(`/api/agents/${id}`),
+        backendFetch(`/agents/${id}`),
         fetch(`/api/wallet?agentId=${encodeURIComponent(id)}`),
       ]);
       const agentData = await agentRes.json();
@@ -122,9 +123,8 @@ export default function AgentWalletPage() {
         revenueSplit: revenueSplit.filter((e) => e.percentage > 0),
         expenseWalletOrder,
       };
-      const res = await fetch(`/api/agents/${id}`, {
+      const res = await backendFetch(`/agents/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ config }),
       });
       if (!res.ok) throw new Error("Failed to save");

@@ -2,20 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
-
-const API_BASE = CONTROL_PLANE_API_BASE;
+// Billing API removed from Nest — placeholder until wired to usage data.
 
 export default function MarketplaceBillingPage() {
   const [summary, setSummary] = useState<{ totalCents?: number; eventCount?: number }>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`${API_BASE}/organizations/org_default/billing/summary`)
-      .then((r) => r.json())
-      .then(setSummary)
-      .catch(() => setSummary({}))
-      .finally(() => setLoading(false));
+    setSummary({});
+    setLoading(false);
   }, []);
 
   return (

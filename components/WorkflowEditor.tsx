@@ -17,6 +17,7 @@ import ReactFlow, {
   Position,
 } from "reactflow";
 import "reactflow/dist/style.css";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -124,13 +125,13 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
   } | null>(null);
 
   useEffect(() => {
-    fetch("/api/agents")
+    backendFetch("/agents")
       .then((r) => r.json())
       .then((list) => setAgents(Array.isArray(list) ? list : []))
       .catch(() => setAgents([]));
 
     if (!workflowId) {
-      fetch("/api/workflows")
+      backendFetch("/workflows")
         .then((r) => r.json())
         .then((list) => setWorkflows(Array.isArray(list) ? list : []))
         .catch(() => setWorkflows([]));
@@ -139,7 +140,7 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
 
   useEffect(() => {
     if (!workflowId || agents.length === 0 || loadedId === workflowId) return;
-    fetch(`/api/workflows/${workflowId}`)
+    backendFetch(`/workflows/${workflowId}`)
       .then((r) => {
         if (!r.ok) throw new Error("Workflow not found");
         return r.json();
@@ -269,17 +270,15 @@ function GraphEditorInner({ workflowId }: { workflowId?: string }) {
     setSaving(true);
     try {
       if (workflowId) {
-        const res = await fetch(`/api/workflows/${workflowId}`, {
+        const res = await backendFetch(`/workflows/${workflowId}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to update workflow");
       } else {
-        const res = await fetch("/api/workflows", {
+        const res = await backendFetch("/workflows", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         const data = await res.json();

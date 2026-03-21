@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -49,9 +50,14 @@ export default function AgentDetailPage() {
   const [indefiniteAction, setIndefiniteAction] = useState<string | null>(null);
 
   const fetchAgent = useCallback(() => {
-    return fetch(`/api/agents/${id}`)
-      .then((r) => r.json())
-      .then((data) => (data.error ? null : setAgent(data)));
+    return backendFetch(`/agents/${id}`).then(async (r) => {
+      const data = await r.json();
+      if (!r.ok) {
+        setAgent(null);
+        return;
+      }
+      setAgent(data);
+    });
   }, [id]);
 
   const fetchSpend = useCallback(() => {
@@ -99,13 +105,13 @@ export default function AgentDetailPage() {
   async function handleRun() {
     setRunStarting(true);
     try {
-      const res = await fetch(`/api/agents/${id}/run`, {
+      const res = await backendFetch(`/agents/${id}/run`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to start run");
+      if (!res.ok)
+        throw new Error(data.message || data.error || "Failed to start run");
       router.push(`/agents/${id}/runs/${data.runId}`);
     } catch (_) {
       setRunStarting(false);
@@ -166,10 +172,10 @@ export default function AgentDetailPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch(`/api/agents/${id}`, { method: "DELETE" });
+      const res = await backendFetch(`/agents/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to delete");
+        throw new Error(data.message || data.error || "Failed to delete");
       }
       router.push("/agents");
     } catch (e) {

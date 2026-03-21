@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -26,9 +27,11 @@ export default function UseAgentPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch(`/api/agents/${id}`)
+    backendFetch(`/agents/${id}`)
       .then((r) => r.json())
-      .then((data) => (data.error ? null : setAgent(data)));
+      .then((data) =>
+        data.error || data.statusCode ? null : setAgent(data)
+      );
   }, [id]);
 
   useEffect(() => {
@@ -42,24 +45,26 @@ export default function UseAgentPage() {
     setMessages((m) => [...m, { role: "user", content: userMsg }]);
     setLoading(true);
     try {
-      const res = await fetch("/api/run", {
+      const res = await backendFetch(`/agents/${id}/run`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          agentId: id,
-          message: userMsg,
-          consumerId: "current-user",
-          consumerType: "user",
-        }),
+        body: JSON.stringify({ message: userMsg }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Request failed");
+      if (!res.ok) {
+        const msg = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message || data.error || "Request failed";
+        throw new Error(msg);
+      }
       setMessages((m) => [
         ...m,
         {
           role: "assistant",
-          content: data.response,
-          tokens: { input: data.inputTokens, output: data.outputTokens },
+          content: data.response ?? "",
+          tokens: {
+            input: data.inputTokens ?? 0,
+            output: data.outputTokens ?? 0,
+          },
         },
       ]);
     } catch (err) {
@@ -92,7 +97,9 @@ export default function UseAgentPage() {
         <div className="flex-1 overflow-y-auto space-y-4 mb-4">
           {messages.length === 0 && (
             <p className="text-slate-500 text-center py-8">
-              Send a message to run this agent.
+              Send a message. This agent runs on{" "}
+              <strong className="text-slate-400">Google Cloud Vertex AI</strong> using the
+              model and instructions from the creator&apos;s configuration.
             </p>
           )}
           {messages.map((msg, i) => (

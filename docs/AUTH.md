@@ -41,7 +41,7 @@ See root `.env.example`:
 ## Public routes (unauthenticated)
 
 - `/auth/login`, `/auth/callback`, `/auth/forgot-password`, `/auth/reset-password`, `/auth/error`, `/auth/sign-out`
-- `GET /api/marketplace` (and HEAD/OPTIONS) — JSON listing only; the **home page `/`** requires a session so guests land on **login**, not the marketplace UI.
+- Marketplace listing JSON is served by the **Nest** API at `GET {NEXT_PUBLIC_CONTROL_PLANE_API}/marketplace` (public). The **home page `/`** still requires a session.
 - `/api/cron/*` (must still pass `Authorization: Bearer <CRON_SECRET>` in production)
 
 Everything else (including `/`, `/agents`, `/workflow`, `/api/agents`, etc.) requires a session.

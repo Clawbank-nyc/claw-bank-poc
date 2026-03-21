@@ -9,6 +9,7 @@ export type LLMProvider =
   | "openai_compatible"  // BYO: any OpenAI-compatible API
   | "runpod"            // GPU pay-per-use (RunPod, etc.)
   | "ollama"            // Local / self-hosted
+  | "vertex"            // Google Cloud Vertex AI (Gemini)
   | "mock";             // For testing
 
 export type MemoryMode = "none" | "short_term" | "long_term" | "rag";
@@ -527,6 +528,7 @@ export function mergeConfig(partial: Partial<AgentConfig> | null): AgentConfig {
 
 export const LLM_PROVIDER_OPTIONS: { value: LLMProvider; label: string }[] = [
   { value: "mock", label: "Mock (testing)" },
+  { value: "vertex", label: "Google Vertex AI (Gemini)" },
   { value: "openai", label: "OpenAI (GPT-4, etc.)" },
   { value: "anthropic", label: "Anthropic (Claude)" },
   { value: "openai_compatible", label: "Bring your own (OpenAI-compatible API)" },

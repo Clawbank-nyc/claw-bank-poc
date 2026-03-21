@@ -2,9 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
-
-const API_BASE = CONTROL_PLANE_API_BASE;
+import { backendFetch } from "@/lib/backend-api";
 
 export default function MarketplaceAdminPage() {
   const [agents, setAgents] = useState<{ id: string; name: string; description?: string }[]>([]);
@@ -12,8 +10,7 @@ export default function MarketplaceAdminPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const orgId = "org_default";
-    fetch(`${API_BASE}/agents?organizationId=${encodeURIComponent(orgId)}`)
+    backendFetch("/agents")
       .then((r) => r.json())
       .then((data) => setAgents(Array.isArray(data) ? data : []))
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load agents"))
