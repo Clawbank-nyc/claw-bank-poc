@@ -2,20 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
-
-const API_BASE = CONTROL_PLANE_API_BASE;
+// Run history for the separate control-plane API was removed; use in-app agent runs.
 
 export default function MarketplaceRunsPage() {
   const [runs, setRuns] = useState<Array<{ id: string; agentId: string; status: string; startedAt: string; resultSummary?: string }>>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch(`${API_BASE}/runs?organizationId=org_default`)
-      .then((r) => r.json())
-      .then((data) => setRuns(Array.isArray(data) ? data : []))
-      .catch(() => setRuns([]))
-      .finally(() => setLoading(false));
+    setRuns([]);
+    setLoading(false);
   }, []);
 
   return (

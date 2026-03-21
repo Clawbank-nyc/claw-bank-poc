@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -28,10 +29,10 @@ export default function EditAgentPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/agents/${id}`)
+    backendFetch(`/agents/${id}`)
       .then((r) => r.json())
       .then((data) => {
-        if (data.error) {
+        if (data.error || data.statusCode) {
           setAgent(null);
           return;
         }
@@ -81,9 +82,8 @@ export default function EditAgentPage() {
           return;
         }
       }
-      const res = await fetch(`/api/agents/${id}`, {
+      const res = await backendFetch(`/agents/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim() || agent.name,
           description: description.trim() || null,
@@ -94,7 +94,12 @@ export default function EditAgentPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error?.message ?? data.error ?? "Failed to update");
+        const msg = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message;
+        throw new Error(
+          msg || data.error?.message || data.error || "Failed to update"
+        );
       }
       router.push(`/agents/${id}`);
     } catch (e) {

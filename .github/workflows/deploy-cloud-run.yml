@@ -11,6 +11,7 @@
 # Required for frontend Cloud Run runtime (Prisma / lib/db.ts):
 #   PROD_DATABASE_URL — Supabase pooler URL (or primary Postgres URL)
 #   PROD_DIRECT_URL — Supabase direct Postgres URL (migrations / Prisma directUrl)
+#   SUPABASE_SERVICE_ROLE_KEY — Nest verifies Bearer tokens (server-only; never expose to client)
 #
 # Optional ALB (Terraform): set repository variable TF_STATE_BUCKET (e.g. tf_state_clawbank) or secret;
 #   optional LB_APP_HOSTNAME / LB_API_HOSTNAME secrets. See docs/GITHUB_SECRETS.md
@@ -118,7 +119,7 @@ jobs:
           docker build \
             -f deploy/docker/backend/Dockerfile \
             -t "$IMG_SHA" -t "$IMG_LATEST" \
-            backend
+            .
           docker push "$IMG_SHA"
           docker push "$IMG_LATEST"
           echo "BACKEND_IMAGE=$IMG_SHA" >> "$GITHUB_ENV"
@@ -165,7 +166,47 @@ jobs:
             --quiet
 
       - name: Deploy backend to Cloud Run
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PROD_DIRECT_URL: ${{ secrets.PROD_DIRECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          GCP_PROJECT: ${{ env.PROJECT_ID }}
         run: |
+          set -euo pipefail
+          if [ -z "${PROD_DATABASE_URL:-}" ] || [ -z "${PROD_DIRECT_URL:-}" ]; then
+            echo "::error::Set PROD_DATABASE_URL and PROD_DIRECT_URL for the backend service."
+            exit 1
+          fi
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ] || [ -z "${NEXT_PUBLIC_SUPABASE_URL:-}" ]; then
+            echo "::error::Set SUPABASE_SERVICE_ROLE_KEY and NEXT_PUBLIC_SUPABASE_URL for Nest auth."
+            exit 1
+          fi
+          python3 << 'PY'
+          import os
+          from pathlib import Path
+
+          def q(s: str) -> str:
+              return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+          u = os.environ["PROD_DATABASE_URL"]
+          d = os.environ["PROD_DIRECT_URL"]
+          supa = os.environ["NEXT_PUBLIC_SUPABASE_URL"]
+          srk = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          project = os.environ.get("GCP_PROJECT", "clawbank")
+          lines = [
+              "DATABASE_ENV: production",
+              f"PROD_DATABASE_URL: {q(u)}",
+              f"PROD_DIRECT_URL: {q(d)}",
+              f"DATABASE_URL: {q(u)}",
+              f"DIRECT_URL: {q(d)}",
+              f"SUPABASE_URL: {q(supa)}",
+              f"SUPABASE_SERVICE_ROLE_KEY: {q(srk)}",
+              f"GOOGLE_CLOUD_PROJECT: {q(project)}",
+              'VERTEX_LOCATION: "us-central1"',
+          ]
+          Path("/tmp/crun-backend-env.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
           gcloud run deploy "${{ env.BACKEND_SERVICE }}" \
             --image="${BACKEND_IMAGE}" \
             --region="${{ env.REGION }}" \
@@ -173,6 +214,7 @@ jobs:
             --platform=managed \
             --allow-unauthenticated \
             --port=8080 \
+            --env-vars-file=/tmp/crun-backend-env.yaml \
             --quiet
 
       # Global external ALB (IaC): requires TF_STATE_BUCKET + deployer IAM (compute + state bucket).

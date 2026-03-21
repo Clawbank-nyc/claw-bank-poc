@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { backendFetch } from "@/lib/backend-api";
 
 type SavedWorkflow = {
   id: string;
@@ -17,7 +18,7 @@ export default function WorkflowListPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/workflows")
+    backendFetch("/workflows")
       .then((r) => r.json())
       .then((list) => {
         setWorkflows(Array.isArray(list) ? list : []);

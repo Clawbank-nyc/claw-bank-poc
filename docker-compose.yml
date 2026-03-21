@@ -38,14 +38,23 @@ services:
 
   backend:
     build:
-      context: backend
-      # Path is relative to `context` (backend/), not the compose file.
-      dockerfile: ../deploy/docker/backend/Dockerfile
+      context: .
+      dockerfile: deploy/docker/backend/Dockerfile
     ports:
       - "4100:8080"
     environment:
       PORT: "8080"
+      DATABASE_ENV: local
+      LOCAL_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+      LOCAL_DIRECT_URL: postgresql://postgres:postgres@postgres:5432/clawbank?schema=public
+      SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://placeholder.supabase.co}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-placeholder}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      VERTEX_LOCATION: ${VERTEX_LOCATION:-us-central1}
       CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   frontend:
     build:
@@ -54,6 +63,7 @@ services:
       args:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-https://placeholder.supabase.co}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-placeholder}
+        NEXT_PUBLIC_CONTROL_PLANE_API: ${NEXT_PUBLIC_CONTROL_PLANE_API:-http://localhost:4100/api}
     ports:
       - "3000:8080"
     environment:

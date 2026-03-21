@@ -10,14 +10,8 @@ export const AUTH_PUBLIC_EXACT = new Set([
   "/auth/sign-out",
 ]);
 
-/**
- * Marketplace listing API: readable without signing in (GET/HEAD/OPTIONS only).
- * The app home `/` requires auth — guests are sent to `/auth/login` (landing = login flow).
- */
-export function isMarketplacePublicRead(pathname: string, method: string): boolean {
-  const m = method.toUpperCase();
-  if (m !== "GET" && m !== "HEAD" && m !== "OPTIONS") return false;
-  if (pathname === "/api/marketplace") return true;
+/** Marketplace listings are served by the Nest API (`/api/marketplace` on the API host), not Next. */
+export function isMarketplacePublicRead(_pathname: string, _method: string): boolean {
   return false;
 }
 

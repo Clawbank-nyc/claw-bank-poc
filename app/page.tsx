@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { backendFetch } from "@/lib/backend-api";
 
 type Listing = {
   id: string;
@@ -26,7 +27,7 @@ export default function MarketplacePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/marketplace")
+    backendFetch("/marketplace", {}, { auth: false })
       .then((r) => r.json())
       .then(setListings)
       .finally(() => setLoading(false));

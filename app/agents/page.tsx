@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -32,11 +33,46 @@ export default function MyAgentsPage() {
   const [runningLoading, setRunningLoading] = useState(true);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [actioning, setActioning] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const fetchAgents = useCallback(() => {
-    fetch("/api/agents")
-      .then((r) => r.json())
-      .then(setAgents)
+    setApiError(null);
+    backendFetch("/agents")
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const msg =
+            typeof data?.message === "string"
+              ? data.message
+              : Array.isArray(data?.message)
+                ? data.message.join(", ")
+                : r.statusText;
+          if (r.status === 401) {
+            if (msg.includes("Server auth is not configured")) {
+              setApiError(
+                "Backend auth is not configured: set SUPABASE_SERVICE_ROLE_KEY and SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) for the Nest process. Repo-root .env is loaded when you run from backend/.",
+              );
+            } else if (msg.includes("Missing Bearer")) {
+              setApiError(
+                "No session token was sent to the API. Try refreshing the page or signing in again.",
+              );
+            } else {
+              setApiError(
+                `Unauthorized (${msg || "invalid or expired session"}). Use the same Supabase project for Next and Nest, and a valid service role key on the backend.`,
+              );
+            }
+          } else {
+            setApiError(msg || `Request failed (${r.status})`);
+          }
+          setAgents([]);
+          return;
+        }
+        setAgents(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        setApiError("Could not reach the control plane API. Check NEXT_PUBLIC_CONTROL_PLANE_API.");
+        setAgents([]);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -67,13 +103,13 @@ export default function MyAgentsPage() {
     if (runningId) return;
     setRunningId(agentId);
     try {
-      const res = await fetch(`/api/agents/${agentId}/run`, {
+      const res = await backendFetch(`/agents/${agentId}/run`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to start run");
+      if (!res.ok)
+        throw new Error(data.message || data.error || "Failed to start run");
       router.push(`/agents/${agentId}/runs/${data.runId}`);
     } catch (_) {
       setRunningId(null);
@@ -118,6 +154,14 @@ export default function MyAgentsPage() {
 
   return (
     <div>
+      {apiError && (
+        <div
+          className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-term-text"
+          role="alert"
+        >
+          {apiError}
+        </div>
+      )}
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-3xl font-bold text-term-text">My Agents</h1>
         <Link href="/agents/new" className="btn btn-primary">

@@ -47,6 +47,7 @@ echo ""
 sync_secret NEXT_PUBLIC_SUPABASE_URL
 sync_secret NEXT_PUBLIC_SUPABASE_ANON_KEY
 sync_secret NEXT_PUBLIC_CONTROL_PLANE_API
+sync_secret SUPABASE_SERVICE_ROLE_KEY
 
 # --- Optional: same DB strings for future Cloud Run env / manual wiring ---
 sync_secret PROD_DATABASE_URL
@@ -70,7 +71,7 @@ echo ""
 echo "Next steps:"
 echo "  1) Set GCP deploy key (not stored in .env):"
 echo "       gh secret set GOOGLE_CREDENTIALS --repo ${REPO} < path/to/sa-key.json"
-echo "  2) Cloud Run frontend needs PROD_DATABASE_URL + PROD_DIRECT_URL in GitHub (synced above if set in .env)."
+echo "  2) Cloud Run needs PROD_DATABASE_URL + PROD_DIRECT_URL + SUPABASE_SERVICE_ROLE_KEY (synced above if set in .env)."
 echo "  3) Optional ALB hostnames:"
 echo "       gh secret set LB_APP_HOSTNAME --repo ${REPO} --body 'app.example.com'"
 echo "       gh secret set LB_API_HOSTNAME --repo ${REPO} --body 'api.example.com'"

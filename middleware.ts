@@ -19,6 +19,11 @@ import {
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
+  // TEMP: matches Nest SupabaseAuthGuard — no login redirect when using local Postgres only.
+  if (process.env.DATABASE_ENV?.trim().toLowerCase() === "local") {
+    return NextResponse.next({ request });
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 

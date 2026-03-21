@@ -4,9 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { parseAgentSpec } from "@/lib/agent-spec";
-import { CONTROL_PLANE_API_BASE } from "@/lib/control-plane-api";
-
-const API_BASE = CONTROL_PLANE_API_BASE;
+import { backendFetch } from "@/lib/backend-api";
 
 const DEFAULT_SPEC = {
   version: "1.0" as const,
@@ -70,18 +68,32 @@ export default function NewControlPlaneAgentPage() {
     }
     setCreating(true);
     try {
-      const res = await fetch(`${API_BASE}/agents`, {
+      const d = parsed.data as {
+        agentName?: string;
+        description?: string;
+        systemInstructions?: string;
+        model?: { modelName?: string };
+      };
+      const res = await backendFetch("/agents", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          organizationId: "org_default",
-          name: name || parsed.data.agentName,
-          description: description || parsed.data.description || undefined,
-          spec: parsed.data,
+          name: name || d.agentName || "Agent",
+          description: description || d.description || undefined,
+          systemPrompt:
+            d.systemInstructions?.trim() ||
+            "You are a helpful assistant. Answer clearly and safely.",
+          vertexModel:
+            d.model?.modelName && d.model.modelName.startsWith("gemini")
+              ? d.model.modelName
+              : "gemini-1.5-flash-002",
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to create agent");
+      if (!res.ok)
+        throw new Error(
+          (Array.isArray(data.message) ? data.message.join(", ") : data.message) ||
+            "Failed to create agent"
+        );
       router.push("/marketplace/admin");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create agent");

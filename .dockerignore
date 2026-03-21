@@ -9,7 +9,7 @@ docs
 .env
 .env.*
 !.env.example
-backend
+# `backend/` must stay in context for `deploy/docker/backend/Dockerfile` (root build).
 deploy
 coverage
 *.tsbuildinfo

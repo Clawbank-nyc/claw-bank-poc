@@ -10,6 +10,7 @@ import {
   normalizeStructuredPricingModel,
   type StructuredPricingModel,
 } from "@/lib/pricing";
+import { backendFetch } from "@/lib/backend-api";
 
 type Agent = {
   id: string;
@@ -58,10 +59,10 @@ export default function PublishPage() {
   }, [parsedConfig, pricingModel]);
 
   useEffect(() => {
-    fetch(`/api/agents/${id}`)
+    backendFetch(`/agents/${id}`)
       .then((r) => r.json())
       .then((data) => {
-        if (!data.error) {
+        if (!data.error && !data.statusCode) {
           setAgent(data);
           if (data.listing) {
             setIsFree(data.listing.isFree ?? true);

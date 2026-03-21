@@ -95,7 +95,7 @@ Recommended provider: **Supabase Auth** (cloud-hosted), because it is easy to in
    - `npm run dev`
    - `cd backend && npm run start`
 
-**Strict auth:** nearly all routes (including `/`, `/agents`, `/workflow`, and `/api/*` except `GET /api/marketplace` and `/api/cron/*`) require a valid session. Unauthenticated visitors are sent to **login** instead of the home marketplace UI. Details: [`docs/AUTH.md`](docs/AUTH.md).
+**Strict auth:** nearly all Next.js routes (including `/`, `/agents`, `/workflow`, and most `/api/*` except `/api/cron/*`) require a valid session. Marketplace listing data is loaded from the **Nest** API (`/marketplace` on the API host). Details: [`docs/AUTH.md`](docs/AUTH.md).
 
 ### 3. Database
 
