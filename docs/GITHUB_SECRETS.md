@@ -29,7 +29,7 @@ gh secret set GOOGLE_CREDENTIALS --repo densub/claw-bank-poc < path/to/deployer-
 | `GOOGLE_CREDENTIALS` | Secret | `auth@v2` — full SA JSON |
 | `NEXT_PUBLIC_SUPABASE_URL` | Secret | Frontend Docker build |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Secret | Frontend Docker build |
-| `NEXT_PUBLIC_CONTROL_PLANE_API` | Secret | Frontend Docker build — Nest base URL with `/api` (e.g. `https://app.clawbank.to/api`) |
+| `NEXT_PUBLIC_CONTROL_PLANE_API` | Secret | Frontend Docker build — Nest base URL with `/api` (e.g. `https://api.clawbank.to/api`) |
 | `TF_STATE_BUCKET` | **Variable** (or secret) | Terraform GCS backend — e.g. `tf_state_clawbank` |
 | `TF_STATE_PREFIX` | **Variable** (optional) | Defaults to `clawbank-alb` |
 | `LB_APP_HOSTNAME` | Secret (optional) | Terraform — app hostname for ALB + cert |

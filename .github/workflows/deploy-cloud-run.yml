@@ -6,7 +6,7 @@
 # Required for Next.js client env at build time:
 #   NEXT_PUBLIC_SUPABASE_URL
 #   NEXT_PUBLIC_SUPABASE_ANON_KEY
-#   NEXT_PUBLIC_CONTROL_PLANE_API — Nest control plane (e.g. https://app.clawbank.to/api in production)
+#   NEXT_PUBLIC_CONTROL_PLANE_API — Nest control plane (e.g. https://api.clawbank.to/api in production)
 #
 # Optional ALB (Terraform): set repository variable TF_STATE_BUCKET (e.g. tf_state_clawbank) or secret;
 #   optional LB_APP_HOSTNAME / LB_API_HOSTNAME secrets. See docs/GITHUB_SECRETS.md
