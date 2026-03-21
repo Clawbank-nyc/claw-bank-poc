@@ -12,7 +12,7 @@ GITHUB_REPO=densub/claw-bank-poc ./scripts/gh-sync-secrets-from-env.sh
 
 This script:
 
-- Sets **secrets** from your `.env` for `NEXT_PUBLIC_SUPABASE_*`, DB URLs, and optional `CRON_SECRET` / `OPENAI_API_KEY` / `CORS_ORIGINS` when present.
+- Sets **secrets** from your `.env` for `NEXT_PUBLIC_SUPABASE_*`, `NEXT_PUBLIC_CONTROL_PLANE_API`, DB URLs, and optional `CRON_SECRET` / `OPENAI_API_KEY` / `CORS_ORIGINS` when present.
 - Sets **repository variables** `TF_STATE_BUCKET=tf_state_clawbank` and `TF_STATE_PREFIX=clawbank-alb`.
 - Does **not** set `GOOGLE_CREDENTIALS` (use a service-account JSON file).
 
@@ -29,6 +29,7 @@ gh secret set GOOGLE_CREDENTIALS --repo densub/claw-bank-poc < path/to/deployer-
 | `GOOGLE_CREDENTIALS` | Secret | `auth@v2` — full SA JSON |
 | `NEXT_PUBLIC_SUPABASE_URL` | Secret | Frontend Docker build |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Secret | Frontend Docker build |
+| `NEXT_PUBLIC_CONTROL_PLANE_API` | Secret | Frontend Docker build — Nest base URL with `/api` (e.g. `https://app.clawbank.to/api`) |
 | `TF_STATE_BUCKET` | **Variable** (or secret) | Terraform GCS backend — e.g. `tf_state_clawbank` |
 | `TF_STATE_PREFIX` | **Variable** (optional) | Defaults to `clawbank-alb` |
 | `LB_APP_HOSTNAME` | Secret (optional) | Terraform — app hostname for ALB + cert |

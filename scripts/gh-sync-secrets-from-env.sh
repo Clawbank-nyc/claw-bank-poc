@@ -46,6 +46,7 @@ echo ""
 # --- Required by deploy-cloud-run.yml (Docker build args) ---
 sync_secret NEXT_PUBLIC_SUPABASE_URL
 sync_secret NEXT_PUBLIC_SUPABASE_ANON_KEY
+sync_secret NEXT_PUBLIC_CONTROL_PLANE_API
 
 # --- Optional: same DB strings for future Cloud Run env / manual wiring ---
 sync_secret PROD_DATABASE_URL

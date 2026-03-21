@@ -107,7 +107,7 @@ Set at least:
 
 - `PORT` is set by Cloud Run (8080).
 - Set `CORS_ORIGINS` to your **frontend** origin, e.g. `https://clawbank-frontend-xxxxx.run.app` or your **`app`** hostname behind the load balancer (comma-separated if multiple).
-- Set **`NEXT_PUBLIC_CONTROL_PLANE_API`** (build-time) to the public Nest base URL, e.g. `https://api.yourdomain.com` when routing the API host through the ALB.
+- Set **`NEXT_PUBLIC_CONTROL_PLANE_API`** (build-time) to the public Nest base URL including the global `/api` prefix, e.g. `https://app.clawbank.to/api` for production. Store it as GitHub Actions secret **`NEXT_PUBLIC_CONTROL_PLANE_API`** for CI (see `docs/GITHUB_SECRETS.md`).
 
 ---
 
