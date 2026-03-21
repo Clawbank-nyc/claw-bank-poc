@@ -17,6 +17,9 @@ model User {
   email     String   @unique
   /// Supabase Auth user id (`auth.users.id`); links session to this row.
   authSub   String?  @unique
+  /// User-controlled Solana address (Phantom / Solflare, etc.) verified via signMessage — funds agent custodial wallets.
+  linkedSolanaPublicKey String?  @unique
+  linkedWalletVerifiedAt DateTime?
   createdAt DateTime @default(now())
   agents    Agent[]
   wallets   AgentWallet[]
