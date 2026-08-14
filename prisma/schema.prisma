@@ -99,6 +99,8 @@ model UsageLog {
   session       IndefiniteSession? @relation(fields: [sessionId], references: [id])
   inputTokens   Int      @default(0)
   outputTokens  Int      @default(0)
+  cacheReadTokens  Int   @default(0)
+  cacheWriteTokens Int   @default(0)
   requestCount  Int      @default(1)
   cost          Float    @default(0)  // Calculated: per request + context
   createdAt     DateTime @default(now())
