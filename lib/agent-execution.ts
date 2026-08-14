@@ -19,6 +19,63 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+export type LlmUsage = {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+};
+
+type LlmCallResult = {
+  content: string;
+  usage?: LlmUsage;
+};
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function readTokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : undefined;
+}
+
+function hasUsageValue(usage: LlmUsage): boolean {
+  return Object.values(usage).some((value) => value !== undefined);
+}
+
+export function mapOpenAiCompatibleUsage(value: unknown): LlmUsage | undefined {
+  const usage = asRecord(value);
+  if (!usage) return undefined;
+
+  const promptDetails = asRecord(usage.prompt_tokens_details);
+  const inputDetails = asRecord(usage.input_tokens_details);
+
+  const mapped: LlmUsage = {
+    inputTokens:
+      readTokenCount(usage.prompt_tokens) ?? readTokenCount(usage.input_tokens),
+    outputTokens:
+      readTokenCount(usage.completion_tokens) ??
+      readTokenCount(usage.output_tokens),
+    totalTokens: readTokenCount(usage.total_tokens),
+    cacheReadTokens:
+      readTokenCount(promptDetails?.cached_tokens) ??
+      readTokenCount(inputDetails?.cached_tokens) ??
+      readTokenCount(usage.prompt_cache_hit_tokens) ??
+      readTokenCount(usage.cache_read_input_tokens),
+    cacheWriteTokens:
+      readTokenCount(promptDetails?.cache_creation_input_tokens) ??
+      readTokenCount(inputDetails?.cache_creation_input_tokens) ??
+      readTokenCount(usage.cache_creation_input_tokens),
+  };
+
+  return hasUsageValue(mapped) ? mapped : undefined;
+}
+
 function getConfig(versionRow: { config?: string | null }): AgentConfig {
   if (!versionRow?.config) return mergeConfig(null);
   try {
@@ -33,7 +90,7 @@ async function callLlm(
   config: AgentConfig,
   prompt: string,
   _agentName: string
-): Promise<string> {
+): Promise<LlmCallResult> {
   const { model, execution, prompts } = config;
   const timeoutMs = execution.timeoutMs ?? 60_000;
 
@@ -49,7 +106,9 @@ async function callLlm(
 
     // MVP: mock by default; extend with fetch to OpenAI/Anthropic/BYO when apiKeyEnvVar set
     if (model.provider === "mock" || !process.env[model.apiKeyEnvVar ?? ""]) {
-      return `[Agent] Response to: "${prompt.slice(0, 100)}..." (provider: ${model.provider}, model: ${model.modelId})`;
+      return {
+        content: `[Agent] Response to: "${prompt.slice(0, 100)}..." (provider: ${model.provider}, model: ${model.modelId})`,
+      };
     }
 
     const baseUrl =
@@ -57,7 +116,9 @@ async function callLlm(
       (model.provider === "openai" ? "https://api.openai.com/v1" : null) ||
       (model.provider === "anthropic" ? "https://api.anthropic.com" : null);
     if (!baseUrl) {
-      return `[Agent] Mock (no endpoint for ${model.provider}): "${prompt.slice(0, 80)}..."`;
+      return {
+        content: `[Agent] Mock (no endpoint for ${model.provider}): "${prompt.slice(0, 80)}..."`,
+      };
     }
 
     const apiKey = model.apiKeyEnvVar ? process.env[model.apiKeyEnvVar] : null;
@@ -84,16 +145,24 @@ async function callLlm(
         const text = await res.text();
         throw new Error(`LLM ${res.status}: ${text.slice(0, 200)}`);
       }
-      const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      const data = (await res.json()) as {
+        choices?: { message?: { content?: string } }[];
+        usage?: unknown;
+      };
       const content = data.choices?.[0]?.message?.content ?? "";
-      return content;
+      return {
+        content,
+        usage: mapOpenAiCompatibleUsage(data.usage),
+      };
     }
 
-    return `[Agent] Unsupported provider ${model.provider} (configured). Mock: "${prompt.slice(0, 80)}..."`;
+    return {
+      content: `[Agent] Unsupported provider ${model.provider} (configured). Mock: "${prompt.slice(0, 80)}..."`,
+    };
   } catch (err) {
     if (prompts.useFallbackOnError && prompts.fallbackPrompts?.length) {
       const fb = prompts.fallbackPrompts[0];
-      return `[Fallback: ${fb.label}] ${prompt.slice(0, 80)}...`;
+      return { content: `[Fallback: ${fb.label}] ${prompt.slice(0, 80)}...` };
     }
     throw err;
   } finally {
@@ -107,7 +176,14 @@ export async function executeAgent(
   input: { message: string; [k: string]: unknown },
   consumer: { id: string; type: "user" | "agent" },
   options?: { sessionId?: string }
-): Promise<{ response: string; inputTokens: number; outputTokens: number; cost: number }> {
+): Promise<{
+  response: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  cost: number;
+}> {
   const agent = await prisma.agent.findUnique({
     where: { id: agentId },
     include: { listing: true },
@@ -139,11 +215,24 @@ export async function executeAgent(
   if (!workflow.steps?.length) workflow = { steps: [{ type: "llm", prompt: "{{input}}" }, { type: "output", field: "response" }] };
   let context = input.message;
   let output = "";
+  let providerReportedUsage = false;
+  let reportedInputTokens = 0;
+  let reportedOutputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
 
   for (const step of workflow.steps) {
     if (step.type === "llm") {
       const prompt = (step.prompt || "{{input}}").replace("{{input}}", context);
-      output = await callLlm(config, prompt, agent.name);
+      const result = await callLlm(config, prompt, agent.name);
+      output = result.content;
+      if (result.usage) {
+        providerReportedUsage = true;
+        reportedInputTokens += result.usage.inputTokens ?? estimateTokens(prompt);
+        reportedOutputTokens += result.usage.outputTokens ?? estimateTokens(output);
+        cacheReadTokens += result.usage.cacheReadTokens ?? 0;
+        cacheWriteTokens += result.usage.cacheWriteTokens ?? 0;
+      }
       context = output;
     } else if (step.type === "call_agent") {
       let targetAgentId = step.agentId;
@@ -184,8 +273,12 @@ export async function executeAgent(
     }
   }
 
-  const inputTokens = estimateTokens(input.message);
-  const outputTokens = estimateTokens(output);
+  const inputTokens = providerReportedUsage
+    ? reportedInputTokens
+    : estimateTokens(input.message);
+  const outputTokens = providerReportedUsage
+    ? reportedOutputTokens
+    : estimateTokens(output);
 
   const listing = agent.listing;
   let cost = 0;
@@ -202,6 +295,8 @@ export async function executeAgent(
       sessionId: options?.sessionId ?? null,
       inputTokens,
       outputTokens,
+      cacheReadTokens,
+      cacheWriteTokens,
       requestCount: 1,
       cost,
     },
@@ -211,6 +306,8 @@ export async function executeAgent(
     response: output,
     inputTokens,
     outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
     cost,
   };
 }

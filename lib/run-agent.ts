@@ -78,7 +78,11 @@ export async function runAgentInBackground(runId: string): Promise<void> {
       runId,
       {
         at: new Date().toISOString(),
-        message: `Finished. Used ${result.inputTokens ?? 0} input tokens and ${result.outputTokens ?? 0} output tokens.`,
+        message: `Finished. Used ${result.inputTokens ?? 0} input tokens and ${result.outputTokens ?? 0} output tokens${
+          result.cacheReadTokens
+            ? ` (${result.cacheReadTokens} input tokens read from cache)`
+            : ""
+        }.`,
         cost,
       },
       { totalCost, currentStep: null, status: "completed", completedAt: new Date() }
