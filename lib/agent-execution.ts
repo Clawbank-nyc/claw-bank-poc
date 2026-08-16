@@ -19,6 +19,40 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+function defaultApiKeyEnvVar(provider: AgentConfig["model"]["provider"]): string | null {
+  if (provider === "openai") return "OPENAI_API_KEY";
+  if (provider === "anthropic") return "ANTHROPIC_API_KEY";
+  return null;
+}
+
+function resolveApiKey(config: AgentConfig): string | undefined {
+  const envVar =
+    config.model.apiKeyEnvVar ?? defaultApiKeyEnvVar(config.model.provider);
+  return envVar ? process.env[envVar] : undefined;
+}
+
+function buildAnthropicSystem(systemPrompt: string) {
+  return [
+    {
+      type: "text",
+      text: systemPrompt,
+      // Cache the stable instruction prefix; the per-run user prompt stays outside it.
+      cache_control: { type: "ephemeral" },
+    },
+  ];
+}
+
+function readAnthropicText(value: unknown): string {
+  const data =
+    value && typeof value === "object"
+      ? (value as { content?: { type?: string; text?: string }[] })
+      : {};
+  return (data.content ?? [])
+    .filter((block) => block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("");
+}
+
 function getConfig(versionRow: { config?: string | null }): AgentConfig {
   if (!versionRow?.config) return mergeConfig(null);
   try {
@@ -48,7 +82,8 @@ async function callLlm(
       (prompts.postUserPrompt ? "\n\n" + prompts.postUserPrompt : "");
 
     // MVP: mock by default; extend with fetch to OpenAI/Anthropic/BYO when apiKeyEnvVar set
-    if (model.provider === "mock" || !process.env[model.apiKeyEnvVar ?? ""]) {
+    const apiKey = resolveApiKey(config);
+    if (model.provider === "mock" || !apiKey) {
       return `[Agent] Response to: "${prompt.slice(0, 100)}..." (provider: ${model.provider}, model: ${model.modelId})`;
     }
 
@@ -60,7 +95,6 @@ async function callLlm(
       return `[Agent] Mock (no endpoint for ${model.provider}): "${prompt.slice(0, 80)}..."`;
     }
 
-    const apiKey = model.apiKeyEnvVar ? process.env[model.apiKeyEnvVar] : null;
     if (model.provider === "openai" || model.provider === "openai_compatible") {
       const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
@@ -87,6 +121,31 @@ async function callLlm(
       const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
       const content = data.choices?.[0]?.message?.content ?? "";
       return content;
+    }
+
+    if (model.provider === "anthropic") {
+      const res = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/messages`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          ...model.customHeaders,
+        },
+        body: JSON.stringify({
+          model: model.modelId,
+          max_tokens: model.maxOutputTokens,
+          temperature: model.temperature,
+          system: buildAnthropicSystem(systemPrompt),
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`LLM ${res.status}: ${text.slice(0, 200)}`);
+      }
+      return readAnthropicText(await res.json());
     }
 
     return `[Agent] Unsupported provider ${model.provider} (configured). Mock: "${prompt.slice(0, 80)}..."`;
